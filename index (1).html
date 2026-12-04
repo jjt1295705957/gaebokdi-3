@@ -1,0 +1,2338 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#070a12" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="개복디" />
+  <link rel="icon" type="image/png" href="icons/favicon-64.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <title>개인 복권 디펜스 : SC2 자유형 배치 에디션</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    /* PC/넓은 화면: 폰 세로 비율 프레임으로 가운데 정렬 */
+    html { background-color: #020409; overflow-x: hidden; }
+    body { max-width: 560px; margin: 0 auto !important; position: relative; box-shadow: 0 0 0 1px #1e293b, 0 0 60px rgba(0,0,0,0.8); }
+    #titleScreen { overflow-x: hidden; }
+    #titleScreen > div { width: 100%; max-width: 680px; min-width: 0; margin-left: auto; margin-right: auto; }
+    #titleScreen .grid > * { min-width: 0; }
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #070a12;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      color: #f8fafc;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .bottom-deck-safe {
+      padding-bottom: max(22px, env(safe-area-inset-bottom, 22px));
+    }
+    .cmd-title {
+      font-size: clamp(10px, 2.6vw, 12px);
+      white-space: nowrap;
+      line-height: 1.15;
+    }
+    .cmd-sub {
+      font-size: clamp(9px, 2.2vw, 10.5px);
+      white-space: nowrap;
+      line-height: 1.1;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes startPulse {
+      0%, 100% {
+        box-shadow: 0 0 20px rgba(251, 191, 36, 0.55), 0 0 40px rgba(245, 158, 11, 0.25);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow: 0 0 32px rgba(251, 191, 36, 0.95), 0 0 56px rgba(56, 189, 248, 0.35);
+        transform: scale(1.025);
+      }
+    }
+    .btn-start-pulse {
+      animation: startPulse 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="flex flex-col w-full h-[100dvh] overflow-hidden bg-[#070a12]">
+
+  <!-- ========================================================================
+       PART 1: TOP COMPACT 2-ROW SC2 HUD (ZERO OVERLAP)
+       ======================================================================== -->
+  <header class="flex-shrink-0 w-full bg-slate-950 border-b border-slate-800 px-2.5 py-1.5 flex flex-col gap-1 z-20">
+    <!-- Row 1: Grade/Title | ROUND & Status | Timer | Enemies -->
+    <div class="flex items-center justify-between gap-1.5 min-w-0">
+      <div class="flex items-center gap-1.5 min-w-0 overflow-hidden">
+        <span id="hudTitleBadge" class="px-1.5 py-0.5 rounded bg-slate-900 border border-amber-400/50 text-amber-300 font-black text-[10px] whitespace-nowrap shrink-0">
+          더 제로
+        </span>
+        <span id="hudRoundText" class="text-[11px] font-black text-white whitespace-nowrap shrink-0">
+          ROUND : 1
+        </span>
+        <span id="hudWaveState" class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-300 font-black text-[10px] whitespace-nowrap shrink-0">
+          소환중
+        </span>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span id="hudEnemyCount" class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10px] font-extrabold text-amber-200 whitespace-nowrap">
+          적 0/40
+        </span>
+        <span id="hudTimer" class="text-[11px] font-black text-sky-300 w-9 text-right whitespace-nowrap">
+          25.0s
+        </span>
+        <button id="speedBtn" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-[10px] font-black text-emerald-300 active:scale-95 whitespace-nowrap">
+          1x
+        </button>
+        <button id="soundBtn" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-[10px] font-black text-sky-300 active:scale-95 whitespace-nowrap">
+          🔊
+        </button>
+      </div>
+    </div>
+
+    <!-- Row 2: Minerals | Gas | Lives | SP | Ascension (고행) | Encyclopedia -->
+    <div class="flex items-center justify-between gap-1.5 min-w-0">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div class="flex items-center gap-1 bg-slate-900 border border-sky-500/35 px-1.5 py-0.5 rounded shrink-0">
+          <span class="text-[10px]">💎</span>
+          <span id="hudMinerals" class="text-[11px] font-black text-sky-300">5</span>
+        </div>
+        <div class="flex items-center gap-1 bg-slate-900 border border-emerald-500/35 px-1.5 py-0.5 rounded shrink-0">
+          <span class="text-[10px]">⛽</span>
+          <span id="hudGas" class="text-[11px] font-black text-emerald-300">1</span>
+        </div>
+        <div class="flex items-center gap-1 bg-slate-900 border border-rose-500/35 px-1.5 py-0.5 rounded shrink-0">
+          <span class="text-[10px]">❤️</span>
+          <span id="hudLives" class="text-[11px] font-black text-rose-300">20</span>
+        </div>
+        <div class="flex items-center gap-1 bg-slate-900 border border-purple-500/35 px-1.5 py-0.5 rounded shrink-0">
+          <span class="text-[9px] font-bold text-purple-300">SP</span>
+          <span id="hudSp" class="text-[11px] font-black text-purple-200">350</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="ascensionBtn" class="px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-500/50 text-[10px] font-black text-rose-200 active:scale-95 whitespace-nowrap">
+          고행 0
+        </button>
+        <button id="openCodexBtn" class="px-2 py-0.5 rounded bg-indigo-600/35 border border-indigo-400/60 text-[10px] font-black text-indigo-200 active:scale-95 whitespace-nowrap">
+          도감/특성
+        </button>
+        <button id="backLobbyBtn" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-[10px] font-bold text-slate-300 active:scale-95 whitespace-nowrap">
+          로비
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       PART 2: FREEFORM STONE ARENA CANVAS (MATCHING SCREENSHOT 1796265421920)
+       ======================================================================== -->
+  <main id="arenaContainer" class="relative flex-1 min-h-0 w-full bg-[#242830] overflow-hidden">
+    <canvas id="battleCanvas"></canvas>
+
+    <!-- Subtle non-blocking toast pill -->
+    <div id="toastPill" class="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 transition-opacity duration-150 opacity-0">
+      <div id="toastText" class="bg-slate-950/90 border border-amber-400/80 text-amber-200 text-[11px] font-extrabold px-3 py-1 rounded-full shadow-lg whitespace-nowrap">
+        알림
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================================
+       PART 3: BOTTOM SC2 COMMAND DECK (SAFE-AREA PADDED)
+       ======================================================================== -->
+  <footer class="bottom-deck-safe flex-shrink-0 w-full bg-slate-950 border-t-2 border-slate-800 px-2.5 pt-2 flex flex-col gap-1.5 z-20">
+    <!-- Selected Unit / Shrine Portrait & Inspector Strip -->
+    <div class="w-full bg-slate-900 border border-slate-700/90 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 min-h-[44px]">
+      <div class="flex items-center gap-2 min-w-0 flex-1">
+        <div id="selPortrait" class="w-8 h-8 rounded-lg bg-slate-950 border border-emerald-400/60 flex items-center justify-center text-sm font-black text-emerald-300 shrink-0">
+          🏛️
+        </div>
+        <div class="min-w-0 flex-1">
+          <div id="selTitle" class="text-xs font-black text-white truncate">
+            복권 성소 (로봇 · 구조물) · 자유 드래그 배치 지원
+          </div>
+          <div id="selSub" class="text-[10px] text-amber-300 font-semibold truncate">
+            유닛을 터치 후 드래그하여 원하는 위치로 자유 이동!
+          </div>
+        </div>
+      </div>
+      <button id="sellUnitBtn" class="hidden px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-[11px] font-black shrink-0 whitespace-nowrap">
+        판매
+      </button>
+    </div>
+
+    <!-- 8 Command Cards (4x2 Grid) -->
+    <div class="grid grid-cols-4 gap-1.5 w-full">
+      <button id="btnDraw" class="min-h-[50px] px-1 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-amber-400/45 flex flex-col items-center justify-center gap-0.5">
+        <span class="cmd-title font-black text-amber-300">🎟️ 복권뽑기 (F1)</span>
+        <span id="drawCostLabel" class="cmd-sub font-extrabold text-sky-300">💎 2</span>
+      </button>
+
+      <button id="btnReroll" class="min-h-[50px] px-1 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-slate-700 flex flex-col items-center justify-center gap-0.5">
+        <span class="cmd-title font-black text-purple-300">🎲 등급재설</span>
+        <span class="cmd-sub font-extrabold text-emerald-300">⛽ 1</span>
+      </button>
+
+      <button id="btnEnhance" class="min-h-[50px] px-1 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-slate-700 flex flex-col items-center justify-center gap-0.5">
+        <span class="cmd-title font-black text-rose-300">⚔️ 유닛강화</span>
+        <span id="enhanceCostLabel" class="cmd-sub font-extrabold text-sky-300">💎 3</span>
+      </button>
+
+      <button id="btnMerge" class="min-h-[50px] px-1 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-slate-700 flex flex-col items-center justify-center gap-0.5">
+        <span class="cmd-title font-black text-emerald-300">🧬 동급합성</span>
+        <span class="cmd-sub font-bold text-slate-300">2기→상위</span>
+      </button>
+
+      <button id="btnHidden" class="min-h-[50px] px-1 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-fuchsia-500/45 flex flex-col items-center justify-center gap-0.5">
+        <span class="cmd-title font-black text-fuchsia-300">🔮 히든조합 (F3)</span>
+        <span id="hiddenReadyLabel" class="cmd-sub font-bold text-amber-200">조합식</span>
+      </button>
+
+      <button id="btnUlt1" class="min-h-[50px] px-1 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-sky-500/40 flex flex-col items-center justify-center gap-0.5">
+        <span class="cmd-title font-black text-sky-300">⚡ 하급전격</span>
+        <span class="cmd-sub font-extrabold text-sky-200">MP 25</span>
+      </button>
+
+      <button id="btnUlt2" class="min-h-[50px] px-1 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-cyan-500/40 flex flex-col items-center justify-center gap-0.5">
+        <span class="cmd-title font-black text-cyan-300">❄️ 중급빙결</span>
+        <span class="cmd-sub font-extrabold text-cyan-200">MP 50</span>
+      </button>
+
+      <button id="btnUlt3" class="min-h-[50px] px-1 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-amber-500/40 flex flex-col items-center justify-center gap-0.5">
+        <span class="cmd-title font-black text-amber-300">☢️ 상급핵폭</span>
+        <span class="cmd-sub font-extrabold text-amber-200">MP 85</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- ========================================================================
+       START TITLE SCREEN LOBBY
+       ======================================================================== -->
+  <div id="titleScreen" class="fixed inset-0 z-40 bg-gradient-to-b from-[#060913] via-[#0d152a] to-[#050811] flex flex-col overflow-y-auto p-3 sm:p-5">
+    <div class="w-full max-w-[680px] mx-auto my-auto space-y-3">
+      <!-- SC2 Dark-Gold Emblem Header -->
+      <div class="rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950/75 to-slate-950 border border-amber-400/55 p-4 sm:p-5 text-center shadow-2xl">
+        <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/50 text-amber-300 text-[11px] font-black mb-2">
+          <span>STARCRAFT II CUSTOM ARCADE</span>
+          <span>·</span>
+          <span>자유 배치 모드</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">
+          개인 복권 디펜스 <span class="text-amber-400">: SC2 에디션</span>
+        </h1>
+        <p class="text-xs text-slate-300 mt-1">
+          분홍 방어선 안쪽 고대 석재 전장에 유닛을 자유 소환·드래그 배치하고 복권 성소(F1)와 조합소(F3)로 300라운드를 돌파하세요!
+        </p>
+
+        <div class="mt-4 flex items-center justify-center gap-2.5">
+          <button id="startGameBtn" class="btn-start-pulse px-8 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 text-slate-950 font-black text-base sm:text-lg tracking-wide active:scale-95">
+            ▶ 게임 시작
+          </button>
+          <button id="lobbyCodexBtn" class="px-4 py-3.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-sky-300 font-black text-xs sm:text-sm active:scale-95">
+            📖 도감·SP특성
+          </button>
+          <button id="installBtn" class="hidden px-4 py-3.5 rounded-2xl bg-emerald-500/90 text-slate-950 font-black text-xs sm:text-sm active:scale-95">📲 설치</button>
+        </div>
+      </div>
+
+      <!-- Mode Selection -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+        <div class="text-xs font-black text-amber-300 mb-2">1. 게임 모드</div>
+        <div id="modeGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5"></div>
+      </div>
+
+      <!-- 15 Difficulties -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-black text-sky-300">2. 난이도 선택 (15종)</span>
+          <span id="diffSummaryBadge" class="text-[11px] font-extrabold text-amber-300">Normal · 계수 360</span>
+        </div>
+        <div id="diffGrid" class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 max-h-[144px] overflow-y-auto pr-0.5"></div>
+      </div>
+
+      <!-- Sub-Modes & Title/Rune -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+          <div class="text-xs font-black text-emerald-300 mb-2">3. 서브 모드</div>
+          <div id="subModeGrid" class="grid grid-cols-4 gap-1.5"></div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-black text-purple-300">4. 타이틀 & 장착 룬</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <div>
+              <label class="block text-[10px] text-slate-400 font-bold mb-0.5">타이틀</label>
+              <select id="titleSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-extrabold text-amber-300"></select>
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 font-bold mb-0.5">장착 룬 (각성 ⓔ)</label>
+              <select id="runeSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-extrabold text-sky-300"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL 1: HIDDEN UNIT COMBINATIONS (조합소 F3)
+       ======================================================================== -->
+  <div id="hiddenModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
+    <div class="w-full max-w-[460px] max-h-[84dvh] bg-slate-900 border border-sky-400/60 rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950">
+        <div>
+          <h3 class="text-sm font-black text-sky-300">🔮 조합소 (단축키 F3) · 히든 유닛 조합표</h3>
+          <p class="text-[10px] text-slate-400">전장에 배치된 재료 유닛을 소모해 강력한 히든 영웅을 소환합니다.</p>
+        </div>
+        <button id="closeHiddenBtn" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">✕</button>
+      </div>
+      <div id="hiddenRecipeList" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL 2: FULL SYSTEM ENCYCLOPEDIA & SP TRAIT UPGRADES
+       ======================================================================== -->
+  <div id="codexModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
+    <div class="w-full max-w-[560px] max-h-[86dvh] bg-slate-950 border border-indigo-400/60 rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-900">
+        <div>
+          <h3 class="text-sm font-black text-white">📖 개인 복권 디펜스 도감 & SP 특성</h3>
+          <div class="text-[10px] text-amber-300 font-bold">보유 SP: <span id="codexSpText">350</span> · 총 처치: <span id="codexKillsText">0</span>기</div>
+        </div>
+        <button id="closeCodexBtn" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">✕</button>
+      </div>
+
+      <div class="flex gap-1.5 px-3 py-2 bg-slate-900/70 border-b border-slate-800 overflow-x-auto shrink-0">
+        <button data-tab="sp" class="codex-tab px-2.5 py-1 rounded-lg bg-indigo-500 text-white text-[11px] font-black whitespace-nowrap">⚡ SP 특성 강화</button>
+        <button data-tab="diff" class="codex-tab px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-black whitespace-nowrap">📊 15 난이도표</button>
+        <button data-tab="modes" class="codex-tab px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-black whitespace-nowrap">🎮 모드·고행·스타</button>
+        <button data-tab="titles" class="codex-tab px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-black whitespace-nowrap">👑 타이틀·더제로승단</button>
+        <button data-tab="runes" class="codex-tab px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-black whitespace-nowrap">💠 룬·각성·인첸트</button>
+      </div>
+
+      <div id="codexBody" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL 3: GAME OVER / VICTORY MODAL
+       ======================================================================== -->
+  <div id="endModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+    <div class="w-full max-w-[360px] bg-slate-900 border border-amber-400/70 rounded-3xl p-5 text-center shadow-2xl">
+      <div id="endEmoji" class="text-4xl mb-2">🏆</div>
+      <h3 id="endTitle" class="text-lg font-black text-white mb-1">작전 종료</h3>
+      <p id="endDesc" class="text-xs text-slate-300 mb-4">결과 요약</p>
+      <div class="grid grid-cols-2 gap-2 bg-slate-950 border border-slate-800 rounded-2xl p-3 mb-4 text-xs">
+        <div>
+          <div class="text-[10px] text-slate-400">도달 라운드</div>
+          <div id="endRoundVal" class="font-black text-amber-300 mt-0.5">ROUND : 1</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400">누적 SP</div>
+          <div id="endScoreVal" class="font-black text-sky-300 mt-0.5">0 SP</div>
+        </div>
+      </div>
+      <div class="space-y-2">
+        <button id="restartBtn" class="w-full py-3 rounded-2xl bg-amber-400 text-slate-950 font-black text-xs">
+          동일 설정으로 즉시 재도전
+        </button>
+        <button id="endToLobbyBtn" class="w-full py-2.5 rounded-2xl bg-slate-800 text-slate-200 font-bold text-xs">
+          타이틀 로비로 돌아가기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. WEB AUDIO API PROCEDURAL SC2 SOUND ENGINE
+     * ============================================================================
+     */
+    class Sc2Audio {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.cd = {};
+      }
+      unlock() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      }
+      can(key, gap = 45) {
+        if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return false;
+        const now = performance.now();
+        if (now - (this.cd[key] || 0) < gap) return false;
+        this.cd[key] = now;
+        return true;
+      }
+      tone({ f1 = 440, f2 = null, type = 'triangle', dur = 0.08, vol = 0.14, delay = 0 }) {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f1, t);
+        if (f2 !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(30, f2), t + dur);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.007);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.015);
+      }
+      shoot(race) {
+        if (!this.can('shoot', 50)) return;
+        if (race === 'protoss') this.tone({ f1: 820, f2: 340, type: 'sine', dur: 0.065, vol: 0.11 });
+        else if (race === 'zerg') this.tone({ f1: 300, f2: 130, type: 'sawtooth', dur: 0.07, vol: 0.10 });
+        else this.tone({ f1: 620, f2: 220, type: 'square', dur: 0.05, vol: 0.09 });
+      }
+      crit() {
+        if (!this.can('crit', 60)) return;
+        this.tone({ f1: 1180, f2: 680, type: 'triangle', dur: 0.08, vol: 0.14 });
+      }
+      summon(rankIdx = 0) {
+        if (!this.can('sum', 65)) return;
+        const f = 430 + rankIdx * 65;
+        this.tone({ f1: f, type: 'triangle', dur: 0.07, vol: 0.18 });
+        this.tone({ f1: f * 1.33, type: 'triangle', dur: 0.10, vol: 0.20, delay: 0.055 });
+      }
+      blast() {
+        if (!this.can('blast', 90)) return;
+        this.tone({ f1: 185, f2: 36, type: 'sawtooth', dur: 0.28, vol: 0.24 });
+      }
+      fanfare() {
+        if (!this.can('fan', 110)) return;
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          this.tone({ f1: f, type: 'triangle', dur: 0.10, vol: 0.20, delay: i * 0.055 });
+        });
+      }
+    }
+    const sfx = new Sc2Audio();
+
+    /**
+     * ============================================================================
+     * 2. PERSONAL LOTTERY DEFENSE ENCYCLOPEDIA DATA & GAME TABLES
+     * ============================================================================
+     */
+    const MODES = [
+      { id: 'classic', name: '클래식 모드', desc: '40R 클리어+무한 · 3/7라 경마 · 황금카드' },
+      { id: 'eternal', name: '이터널 모드', desc: '45R 클리어+무한 · 점수+10% · 상시은행' },
+      { id: 'rush',    name: '러쉬 모드',   desc: '초고속 스폰 · 115R 챌린지' },
+      { id: 'tower',   name: '도전의 탑',   desc: '피해감소 98% · DT+RS+SD 고정' }
+    ];
+
+    const DIFFICULTIES = [
+      { id: 'practice',   name: 'Practice',     dmgTaken: 1.50, spd: 0.00, buff: 0,   coef: 255,  rune: '마스터 룬(하)', exp: 0,   atkDec: 0,   spdDec: 0 },
+      { id: 'veryeasy',   name: 'Very Easy',    dmgTaken: 1.30, spd: 0.00, buff: 0,   coef: 285,  rune: '마스터 룬(하)', exp: 30,  atkDec: 0,   spdDec: 0 },
+      { id: 'easy',       name: 'Easy',         dmgTaken: 1.15, spd: 0.00, buff: 0,   coef: 315,  rune: '마스터 룬(중)', exp: 40,  atkDec: 0,   spdDec: 0 },
+      { id: 'normal',     name: 'Normal',       dmgTaken: 1.00, spd: 0.00, buff: 0,   coef: 360,  rune: '마스터 룬(중)', exp: 50,  atkDec: 0,   spdDec: 0 },
+      { id: 'hard',       name: 'Hard',         dmgTaken: 0.85, spd: 0.10, buff: 0,   coef: 405,  rune: '마스터 룬(상)', exp: 60,  atkDec: 0,   spdDec: 0 },
+      { id: 'veryhard',   name: 'Very Hard',    dmgTaken: 0.70, spd: 0.20, buff: 0,   coef: 450,  rune: '마스터 룬(상)', exp: 70,  atkDec: 0,   spdDec: 0 },
+      { id: 'hell',       name: 'Hell',         dmgTaken: 0.60, spd: 0.30, buff: 25,  coef: 495,  rune: '얼티밋 룬(하)', exp: 80,  atkDec: 0,   spdDec: 0 },
+      { id: 'inferno',    name: 'Inferno',      dmgTaken: 0.50, spd: 0.40, buff: 25,  coef: 540,  rune: '얼티밋 룬(중)', exp: 90,  atkDec: 0,   spdDec: 0 },
+      { id: 'lunatic',    name: 'Lunatic',      dmgTaken: 0.40, spd: 0.50, buff: 50,  coef: 600,  rune: '얼티밋 룬(중)', exp: 100, atkDec: 5,   spdDec: 0 },
+      { id: 'holic',      name: 'Holic',        dmgTaken: 0.35, spd: 0.60, buff: 50,  coef: 660,  rune: '얼티밋 룬(상)', exp: 110, atkDec: 10,  spdDec: 0 },
+      { id: 'epic',       name: 'Epic',         dmgTaken: 0.30, spd: 0.70, buff: 75,  coef: 720,  rune: '파이널 룬',     exp: 120, atkDec: 15,  spdDec: 5 },
+      { id: 'ultimate',   name: 'Ultimate',     dmgTaken: 0.25, spd: 0.80, buff: 75,  coef: 780,  rune: '파이널 룬',     exp: 130, atkDec: 20,  spdDec: 10 },
+      { id: 'impossible', name: 'Impossible',   dmgTaken: 0.20, spd: 0.90, buff: 100, coef: 855,  rune: '파이널/위너스', exp: 140, atkDec: 30,  spdDec: 20 },
+      { id: 'thefinal',   name: 'The Final',    dmgTaken: 0.15, spd: 1.00, buff: 100, coef: 930,  rune: '파이널/위너스', exp: 150, atkDec: 50,  spdDec: 30 },
+      { id: 'hof',        name: 'Hall Of Fame', dmgTaken: 0.10, spd: 1.00, buff: 100, coef: 1100, rune: '코스모스/카오스',exp: 200, atkDec: 100, spdDec: 50 }
+    ];
+
+    const SUB_MODES = [
+      { id: 'DT', name: 'DT', desc: '배속+15%, 타이머-30% (+10%점수)' },
+      { id: 'RS', name: 'RS', desc: '무작위 라인 위치 스폰 (+5%점수)' },
+      { id: 'HY', name: 'HY', desc: '준비시간 -75%, 115R 종료' },
+      { id: 'RP', name: 'RP', desc: '적 이동속도 +30% (+5%점수)' },
+      { id: 'SD', name: 'SD', desc: '서든데스 목숨 1 고정 (+10%점수)' },
+      { id: 'NB', name: 'NB', desc: '보너스 비활성 (+5%점수)' },
+      { id: 'SS', name: 'SS', desc: '슈퍼 슬로우 (+5%점수)' },
+      { id: 'Hr', name: 'Hr', desc: '명예: 복권 10배 비용 (+10%점수)' }
+    ];
+
+    const TITLES = [
+      { id: 'rookie',   name: '루키 (Practice)',      atkPct: 0,  startMin: 0 },
+      { id: 'beginner', name: '비기너 (Very Easy)',   atkPct: 5,  startMin: 1 },
+      { id: 'amateur',  name: '아마추어 (Normal)',    atkPct: 10, startMin: 1 },
+      { id: 'pro',      name: '프로 (Hard)',          atkPct: 16, startMin: 2 },
+      { id: 'expert',   name: '엑스퍼트 (Inferno)',   atkPct: 24, startMin: 2 },
+      { id: 'master',   name: '마스터 (Holic)',       atkPct: 32, startMin: 3 },
+      { id: 'divine',   name: '디바인 (Ultimate)',    atkPct: 42, startMin: 3 },
+      { id: 'theone',   name: '더 원 (Impossible)',   atkPct: 55, startMin: 4 },
+      { id: 'thezero',  name: '더 제로 [신황 XI]',    atkPct: 75, startMin: 6 }
+    ];
+
+    const RUNES = [
+      { id: 'master',  name: '마스터 룬 (상)', atk: 12, spd: 10, cri: 5,  cd: 20, min: 2, gas: 4 },
+      { id: 'ultimate',name: '얼티밋 룬 (상)', atk: 15, spd: 12, cri: 12, cd: 30, min: 3, gas: 8 },
+      { id: 'final',   name: '파이널 룬',      atk: 15, spd: 15, cri: 15, cd: 40, min: 4, gas: 12 },
+      { id: 'winners', name: '위너스 룬',      atk: 15, spd: 15, cri: 15, cd: 45, min: 4, gas: 15 },
+      { id: 'chaos',   name: '카오스 룬 ⓔ',   atk: 20, spd: 15, cri: 20, cd: 55, min: 4, gas: 18 },
+      { id: 'cosmos',  name: '코스모스 룬 ⓔ', atk: 18, spd: 22, cri: 20, cd: 50, min: 4, gas: 18 }
+    ];
+
+    const RANKS = [
+      { id: 'normal', name: '일반',   color: '#475569', badgeBg: '#e2e8f0', mult: 1.0,  sellMin: 1 },
+      { id: 'magic',  name: '매직',   color: '#0284c7', badgeBg: '#bae6fd', mult: 1.65, sellMin: 2 },
+      { id: 'rare',   name: '레어',   color: '#16a34a', badgeBg: '#bbf7d0', mult: 2.6,  sellMin: 3 },
+      { id: 'unique', name: '유니크', color: '#ca8a04', badgeBg: '#fef08a', mult: 4.1,  sellMin: 5 },
+      { id: 'epic',   name: '에픽',   color: '#9333ea', badgeBg: '#e9d5ff', mult: 6.4,  sellMin: 8 },
+      { id: 'legend', name: '레전드', color: '#ea580c', badgeBg: '#fed7aa', mult: 10.0, sellMin: 13 },
+      { id: 'hidden', name: '히든',   color: '#e11d48', badgeBg: '#fecdd3', mult: 16.5, sellMin: 20 },
+      { id: 'sxd',    name: 'SXD',    color: '#0891b2', badgeBg: '#a5f3fc', mult: 26.0, sellMin: 30 }
+    ];
+
+    const UNIT_POOL = [
+      { key: 'marine',    name: '해병 (Marine)',     race: 'terran',  cat: '테란 바이오닉', baseAtk: 15, range: 155, cd: 0.46, hull: '#334155', trim: '#38bdf8', splash: 0 },
+      { key: 'marauder',  name: '불곰 (Marauder)',   race: 'terran',  cat: '테란 바이오닉', baseAtk: 25, range: 145, cd: 0.70, hull: '#7f1d1d', trim: '#f87171', splash: 28 },
+      { key: 'tank',      name: '공성전차 (Tank)',   race: 'terran',  cat: '테란 메카닉',   baseAtk: 44, range: 205, cd: 1.12, hull: '#991b1b', trim: '#fbbf24', splash: 44 },
+      { key: 'zealot',    name: '광전사 (Zealot)',   race: 'protoss', cat: '프로토스 바이오', baseAtk: 22, range: 115, cd: 0.42, hull: '#b45309', trim: '#fde047', splash: 20 },
+      { key: 'stalker',   name: '추적자 (Stalker)',  race: 'protoss', cat: '프로토스 바이오', baseAtk: 23, range: 170, cd: 0.58, hull: '#1e3a8a', trim: '#38bdf8', splash: 0 },
+      { key: 'immortal',  name: '불멸자 (Immortal)', race: 'protoss', cat: '프로토스 메카닉', baseAtk: 48, range: 160, cd: 0.92, hull: '#92400e', trim: '#facc15', splash: 32 },
+      { key: 'hydralisk', name: '히드라 (Hydra)',    race: 'zerg',    cat: '저그',          baseAtk: 26, range: 165, cd: 0.50, hull: '#581c87', trim: '#e879f9', splash: 0 },
+      { key: 'ultralisk', name: '울트라 (Ultra)',    race: 'zerg',    cat: '저그',          baseAtk: 52, range: 125, cd: 0.80, hull: '#701a75', trim: '#f472b6', splash: 40 }
+    ];
+
+    const HIDDEN_RECIPES = [
+      { id: 'ghost_squad',    cat: '3.1. 테란 바이오닉',  name: '특수전술 유령 분대',          race: 'terran',  req: ['marine', 'marauder'],   reqText: '해병 + 불곰',     baseAtk: 98,  range: 215, cd: 0.35, hull: '#1e293b', trim: '#38bdf8', splash: 36 },
+      { id: 'thor_artillery', cat: '3.2. 테란 메카닉',    name: '오딘 공성 토르',              race: 'terran',  req: ['tank', 'marauder'],     reqText: '공성전차 + 불곰', baseAtk: 140, range: 230, cd: 0.76, hull: '#991b1b', trim: '#fb923c', splash: 68 },
+      { id: 'dark_archon',    cat: '3.3. 프로토스 바이오',name: '암흑 집정관 (Dark Archon)',   race: 'protoss', req: ['zealot', 'stalker'],    reqText: '광전사 + 추적자', baseAtk: 120, range: 185, cd: 0.40, hull: '#881337', trim: '#fb7185', splash: 54 },
+      { id: 'colossus_prime', cat: '3.4. 프로토스 메카닉',name: '태양광선 거신 (Colossus)',    race: 'protoss', req: ['immortal', 'stalker'],  reqText: '불멸자 + 추적자', baseAtk: 150, range: 225, cd: 0.66, hull: '#a16207', trim: '#fde047', splash: 62 },
+      { id: 'brutalisk',      cat: '3.5. 저그',           name: '군단 숙주 브루탈리스크',      race: 'zerg',    req: ['hydralisk', 'ultralisk'],reqText: '히드라 + 울트라', baseAtk: 145, range: 205, cd: 0.52, hull: '#6b21a8', trim: '#f0abfc', splash: 60 },
+      { id: 'hybrid_nemesis', cat: '3.6. 그 외 (혼종)',   name: '심연의 혼종 파괴자 (Hybrid)', race: 'protoss', req: ['tank', 'immortal'],     reqText: '공성전차 + 불멸자',baseAtk: 205, range: 240, cd: 0.48, hull: '#0e7490', trim: '#22d3ee', splash: 78 }
+    ];
+
+    const SP_UPGRADES = [
+      { id: 'ad',  name: 'AD 공격력 증가',     desc: '1레벨당 기본 공격력 +6%',      baseCost: 80,  max: 50 },
+      { id: 'as',  name: 'AS 공격속도 증가',   desc: '1레벨당 공격 속도 +5%',        baseCost: 80,  max: 50 },
+      { id: 'ap',  name: 'AP 마법/필살기',     desc: '1레벨당 성소 필살기 피해 +10%', baseCost: 90,  max: 50 },
+      { id: 'cri', name: 'CRI 크리티컬 확률',  desc: '1레벨당 치명타 확률 +2%',      baseCost: 100, max: 35 },
+      { id: 'cd',  name: 'CD 크리티컬 피해',   desc: '1레벨당 치명타 피해 +12%',     baseCost: 100, max: 50 },
+      { id: 'mc',  name: 'MC 다중 크리티컬',   desc: '1레벨당 다중크리 중첩 +1',      baseCost: 220, max: 15 }
+    ];
+
+    /**
+     * ============================================================================
+     * 3. GAME STATE (FREEFORM UNIT ARRAY WITH X/Y COORDINATES)
+     * ============================================================================
+     */
+    const config = {
+      mode: 'classic',
+      diffId: 'normal',
+      subModes: new Set(),
+      titleId: 'thezero',
+      runeId: 'cosmos'
+    };
+
+    const MAX_FREEFORM_UNITS = 24;
+
+    const state = {
+      running: false,
+      paused: false,
+      round: 1,
+      maxRound: 300,
+      roundTimer: 25,
+      maxRoundTimer: 25,
+      spawnQueue: 0,
+      spawnCooldown: 0,
+      minerals: 5,
+      gas: 1,
+      lives: 20,
+      mp: 50,
+      maxMp: 100,
+      sp: 350,
+      kills: 0,
+      score: 0,
+      ascension: 0,
+      enhanceLv: 0,
+      speedMult: 1.0,
+      spLevels: { ad: 0, as: 0, ap: 0, cri: 0, cd: 0, mc: 0 },
+      units: [], // Freeform array: { uid, x, y, key, name, race, cat, baseAtk, range, cd, hull, trim, splash, rankIdx, cdTimer, isHidden }
+      selectedUid: null,
+      draggingUid: null,
+      dragOffsetX: 0,
+      dragOffsetY: 0,
+      enemies: [],
+      projectiles: [],
+      effects: [],
+      floatTexts: []
+    };
+
+    function getDiff() { return DIFFICULTIES.find(d => d.id === config.diffId) || DIFFICULTIES[3]; }
+    function getTitle() { return TITLES.find(t => t.id === config.titleId) || TITLES[0]; }
+    function getRune() { return RUNES.find(r => r.id === config.runeId) || RUNES[0]; }
+
+    /**
+     * ============================================================================
+     * 4. OFFSCREEN STONE-PATTERNED ARENA CACHE & SHRINE GEOMETRY
+     * ============================================================================
+     */
+    const arenaContainer = document.getElementById('arenaContainer');
+    const canvas = document.getElementById('battleCanvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    const bgCache = document.createElement('canvas');
+    const bgCtx = bgCache.getContext('2d', { alpha: false });
+
+    let arena = {
+      w: 360,
+      h: 360,
+      trackBand: 42,
+      innerRect: { x: 42, y: 42, w: 276, h: 276 },
+      waypoints: [],
+      comboShrine: { x: 265, y: 115, r: 28 },   // Upper-right: 조합소 (조합법: F3)
+      lotteryShrine: { x: 265, y: 235, r: 30 }  // Lower-right: 복권 성소 (단축키: F1)
+    };
+
+    function computeArenaGeometry(w, h) {
+      arena.w = w;
+      arena.h = h;
+
+      // Dark metallic outer track on left & top (matching screenshot 1796265421920) + full perimeter loop
+      const band = Math.max(34, Math.min(48, Math.floor(Math.min(w, h) * 0.115)));
+      arena.trackBand = band;
+
+      const ix = band;
+      const iy = band;
+      const iw = Math.max(160, w - band * 2);
+      const ih = Math.max(160, h - band * 2);
+      arena.innerRect = { x: ix, y: iy, w: iw, h: ih };
+
+      const halfB = band * 0.5;
+      arena.waypoints = [
+        { x: halfB, y: halfB },         // Top-left
+        { x: halfB, y: h - halfB },     // Bottom-left
+        { x: w - halfB, y: h - halfB }, // Bottom-right
+        { x: w - halfB, y: halfB }      // Top-right
+      ];
+
+      // Right-side shrines matching screenshot positions
+      const shrineR = Math.max(22, Math.min(31, Math.floor(Math.min(iw, ih) * 0.105)));
+      const shrineX = ix + iw - shrineR - Math.max(16, iw * 0.08);
+
+      arena.comboShrine = {
+        x: shrineX,
+        y: iy + ih * 0.30,
+        r: shrineR
+      };
+
+      arena.lotteryShrine = {
+        x: shrineX,
+        y: iy + ih * 0.72,
+        r: shrineR + 2
+      };
+    }
+
+    function rebuildStoneFloorCache() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      bgCache.width = Math.floor(arena.w * dpr);
+      bgCache.height = Math.floor(arena.h * dpr);
+      bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const { w, h, innerRect, comboShrine } = arena;
+
+      // 1. Dark Hexagonal/Metallic Outer Track (matching screenshot top & left border)
+      bgCtx.fillStyle = '#252932';
+      bgCtx.fillRect(0, 0, w, h);
+
+      bgCtx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      bgCtx.lineWidth = 1.2;
+      const hexStep = 18;
+      for (let y = 0; y < h; y += hexStep) {
+        for (let x = 0; x < w; x += hexStep) {
+          bgCtx.beginPath();
+          bgCtx.arc(x + ((y / hexStep) % 2 ? 9 : 0), y, 7, 0, Math.PI * 2);
+          bgCtx.stroke();
+        }
+      }
+
+      // 2. Bright Ivory / Warm Stone Inner Sanctuary Floor (NO GRID!)
+      const stoneGrad = bgCtx.createLinearGradient(innerRect.x, innerRect.y, innerRect.x + innerRect.w, innerRect.y + innerRect.h);
+      stoneGrad.addColorStop(0, '#cfc8b8');
+      stoneGrad.addColorStop(0.5, '#d8d2c3');
+      stoneGrad.addColorStop(1, '#c4bdb0');
+      bgCtx.fillStyle = stoneGrad;
+      bgCtx.fillRect(innerRect.x, innerRect.y, innerRect.w, innerRect.h);
+
+      // Subtle Carved Protoss/Terran Stone Relief Lines & Arcs (matching screenshot floor engravings)
+      bgCtx.save();
+      bgCtx.beginPath();
+      bgCtx.rect(innerRect.x, innerRect.y, innerRect.w, innerRect.h);
+      bgCtx.clip();
+
+      bgCtx.strokeStyle = 'rgba(120, 113, 102, 0.32)';
+      bgCtx.lineWidth = 2;
+      const cx = innerRect.x + innerRect.w * 0.45;
+      const cy = innerRect.y + innerRect.h * 0.5;
+
+      // Concentric engraved stone rings
+      [65, 125, 190].forEach(rad => {
+        bgCtx.beginPath();
+        bgCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+        bgCtx.stroke();
+      });
+
+      // Architectural stone panel grooves
+      bgCtx.beginPath();
+      bgCtx.moveTo(innerRect.x, cy);
+      bgCtx.lineTo(innerRect.x + innerRect.w, cy);
+      bgCtx.moveTo(cx, innerRect.y);
+      bgCtx.lineTo(cx, innerRect.y + innerRect.h);
+      bgCtx.stroke();
+
+      // Inner stone bevel border
+      bgCtx.strokeStyle = 'rgba(87, 83, 78, 0.45)';
+      bgCtx.lineWidth = 6;
+      bgCtx.strokeRect(innerRect.x + 3, innerRect.y + 3, innerRect.w - 6, innerRect.h - 6);
+      bgCtx.restore();
+
+      // 3. Glowing Pink / Red Laser Defense Perimeter Line (matching screenshot neon pink/red line)
+      bgCtx.save();
+      bgCtx.shadowColor = '#fb7185';
+      bgCtx.shadowBlur = 12;
+      bgCtx.strokeStyle = '#fda4af';
+      bgCtx.lineWidth = 3;
+      bgCtx.strokeRect(innerRect.x, innerRect.y, innerRect.w, innerRect.h);
+
+      bgCtx.strokeStyle = '#f43f5e';
+      bgCtx.lineWidth = 1.5;
+      bgCtx.strokeRect(innerRect.x - 1.5, innerRect.y - 1.5, innerRect.w + 3, innerRect.h + 3);
+      bgCtx.restore();
+
+      // 4. Upper-Right Structure: 조합소 (조합법: F3) — Dark metallic ring + glowing blue core
+      const cs = comboShrine;
+      bgCtx.save();
+      // Ground shadow
+      bgCtx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+      bgCtx.beginPath();
+      bgCtx.ellipse(cs.x + 4, cs.y + 6, cs.r + 4, cs.r + 2, 0, 0, Math.PI * 2);
+      bgCtx.fill();
+
+      // Metallic outer wings & ring
+      bgCtx.fillStyle = '#1e293b';
+      bgCtx.beginPath();
+      bgCtx.arc(cs.x, cs.y, cs.r + 3, 0, Math.PI * 2);
+      bgCtx.fill();
+
+      // Wing flanges
+      bgCtx.fillStyle = '#cbd5e1';
+      bgCtx.fillRect(cs.x - cs.r - 7, cs.y - 5, 8, 10);
+      bgCtx.fillRect(cs.x + cs.r - 1, cs.y - 5, 8, 10);
+
+      // Gold inner trim
+      bgCtx.strokeStyle = '#f59e0b';
+      bgCtx.lineWidth = 3;
+      bgCtx.beginPath();
+      bgCtx.arc(cs.x, cs.y, cs.r - 4, 0, Math.PI * 2);
+      bgCtx.stroke();
+
+      // Blue energy core
+      const blueGrad = bgCtx.createRadialGradient(cs.x, cs.y, 2, cs.x, cs.y, cs.r - 8);
+      blueGrad.addColorStop(0, '#e0f2fe');
+      blueGrad.addColorStop(0.55, '#0284c7');
+      blueGrad.addColorStop(1, '#0f172a');
+      bgCtx.fillStyle = blueGrad;
+      bgCtx.beginPath();
+      bgCtx.arc(cs.x, cs.y, cs.r - 7, 0, Math.PI * 2);
+      bgCtx.fill();
+
+      // Label matching screenshot ("조합소 / 조합법: F3")
+      bgCtx.font = '800 9.5px Inter, sans-serif';
+      bgCtx.textAlign = 'center';
+      bgCtx.fillStyle = '#fef08a';
+      bgCtx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
+      bgCtx.lineWidth = 3;
+      bgCtx.strokeText('조합소', cs.x, cs.y - 4);
+      bgCtx.fillText('조합소', cs.x, cs.y - 4);
+      bgCtx.fillStyle = '#bae6fd';
+      bgCtx.strokeText('조합법: F3', cs.x, cs.y + 8);
+      bgCtx.fillText('조합법: F3', cs.x, cs.y + 8);
+      bgCtx.restore();
+    }
+
+    function resizeBattleCanvas() {
+      const rect = arenaContainer.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const oldW = arena.w;
+      const oldH = arena.h;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      computeArenaGeometry(rect.width, rect.height);
+      rebuildStoneFloorCache();
+
+      // Keep existing freeform units proportionally inside bounds on resize
+      if (oldW > 0 && oldH > 0 && state.units.length > 0) {
+        for (const u of state.units) {
+          u.x = clampUnitX((u.x / oldW) * arena.w);
+          u.y = clampUnitY((u.y / oldH) * arena.h);
+        }
+      }
+    }
+
+    function clampUnitX(x) {
+      const pad = 16;
+      return Math.max(arena.innerRect.x + pad, Math.min(arena.innerRect.x + arena.innerRect.w - pad, x));
+    }
+
+    function clampUnitY(y) {
+      const pad = 16;
+      return Math.max(arena.innerRect.y + pad, Math.min(arena.innerRect.y + arena.innerRect.h - pad, y));
+    }
+
+    function findFreeformSpawnPosition() {
+      const { innerRect, comboShrine, lotteryShrine } = arena;
+      const minX = innerRect.x + 22;
+      const maxX = innerRect.x + innerRect.w - 22;
+      const minY = innerRect.y + 22;
+      const maxY = innerRect.y + innerRect.h - 22;
+
+      for (let attempt = 0; attempt < 80; attempt++) {
+        // Favor left/center combat zone first, or anywhere inside stone floor
+        const biasLeft = attempt < 45;
+        const rx = biasLeft
+          ? minX + Math.random() * Math.max(40, (maxX - minX) * 0.65)
+          : minX + Math.random() * Math.max(40, maxX - minX);
+        const ry = minY + Math.random() * Math.max(40, maxY - minY);
+
+        // Avoid overlapping the two right-side shrines
+        if (Math.hypot(rx - comboShrine.x, ry - comboShrine.y) < comboShrine.r + 22) continue;
+        if (Math.hypot(rx - lotteryShrine.x, ry - lotteryShrine.y) < lotteryShrine.r + 24) continue;
+
+        // Avoid overlapping existing units too tightly
+        const tooClose = state.units.some(u => Math.hypot(rx - u.x, ry - u.y) < 26);
+        if (!tooClose) return { x: rx, y: ry };
+      }
+
+      return {
+        x: clampUnitX(innerRect.x + 36 + (state.units.length % 5) * 28),
+        y: clampUnitY(innerRect.y + 38 + Math.floor(state.units.length / 5) * 32)
+      };
+    }
+
+    /**
+     * ============================================================================
+     * 5. ROUND SPAWN FORMULA, ENEMY MOVEMENT & FREEFORM UNIT COMBAT
+     * ============================================================================
+     */
+    function getRoundEnemyCount(round) {
+      if (round <= 40) return 30;
+      if (round <= 150) return 50 + Math.floor((round - 41) / 10) * 10;
+      if (round <= 200) return 192 + Math.floor((round - 151) / 10) * 12;
+      if (round <= 250) return 294 + Math.floor((round - 201) / 10) * 14;
+      return 416 + Math.floor((round - 251) / 10) * 16;
+    }
+
+    function getEnemyStats(round) {
+      const diff = getDiff();
+      const baseHp = 45 + Math.pow(round, 1.58) * 16;
+      const armor = round > 160 ? Math.floor((round - 160) * 0.6) : (config.mode === 'tower' ? 15 : 0);
+      const shield = round > 136 ? Math.floor(baseHp * 0.25) : 0;
+
+      let speed = 56 + Math.min(60, round * 0.22);
+      speed *= (1 + diff.spd);
+      if (config.subModes.has('DT')) speed *= 1.15;
+      if (config.subModes.has('RP')) speed *= 1.30;
+      if (config.mode === 'rush') speed *= 1.35;
+
+      return { maxHp: Math.round(baseHp + shield), armor, speed };
+    }
+
+    const SC2_ENEMIES = [
+      { key: 'zergling', color: '#a855f7', accent: '#f3e8ff' },
+      { key: 'roach',    color: '#65a30d', accent: '#ecfccb' },
+      { key: 'baneling', color: '#16a34a', accent: '#bbf7d0' },
+      { key: 'stalker',  color: '#0284c7', accent: '#e0f2fe' },
+      { key: 'zealot',   color: '#ca8a04', accent: '#fef9c3' },
+      { key: 'archon',   color: '#2563eb', accent: '#dbeafe' },
+      { key: 'thor',     color: '#ea580c', accent: '#ffedd5' },
+      { key: 'brutal',   color: '#dc2626', accent: '#fee2e2' }
+    ];
+
+    const FRUIT_ENEMIES = [
+      { key: 'pineapple',  color: '#eab308', leaf: '#22c55e' },
+      { key: 'apple',      color: '#ef4444', leaf: '#4ade80' },
+      { key: 'banana',     color: '#facc15', leaf: '#a16207' },
+      { key: 'strawberry', color: '#fb7185', leaf: '#4ade80' },
+      { key: 'watermelon', color: '#16a34a', leaf: '#ef4444' }
+    ];
+
+    function spawnEnemy() {
+      const wps = arena.waypoints;
+      if (wps.length < 4) return;
+
+      const stats = getEnemyStats(state.round);
+      const isFruit = state.round > 40 || config.mode === 'eternal';
+      const vis = isFruit
+        ? FRUIT_ENEMIES[(state.round - 1) % FRUIT_ENEMIES.length]
+        : SC2_ENEMIES[(state.round + state.spawnQueue) % SC2_ENEMIES.length];
+
+      let wpIdx = 0;
+      let segT = 0;
+      if (config.subModes.has('RS')) {
+        wpIdx = Math.floor(Math.random() * 4);
+        segT = Math.random() * 0.85;
+      }
+
+      const p0 = wps[wpIdx];
+      const p1 = wps[(wpIdx + 1) % 4];
+      state.enemies.push({
+        x: p0.x + (p1.x - p0.x) * segT,
+        y: p0.y + (p1.y - p0.y) * segT,
+        wpIdx,
+        segT,
+        hp: stats.maxHp,
+        maxHp: stats.maxHp,
+        armor: stats.armor,
+        speed: stats.speed,
+        slowTimer: 0,
+        isFruit,
+        vis
+      });
+    }
+
+    function startRound(r) {
+      state.round = r;
+      state.spawnQueue = getRoundEnemyCount(r);
+      state.spawnCooldown = 0.18;
+
+      let dur = config.mode === 'eternal' ? 28 : 25;
+      if (config.subModes.has('DT')) dur *= 0.7;
+      if (config.subModes.has('HY') || config.mode === 'rush') dur *= 0.65;
+      state.maxRoundTimer = dur;
+      state.roundTimer = dur;
+      updateHud();
+    }
+
+    function getUnitDamage(u) {
+      const rank = RANKS[u.rankIdx] || RANKS[0];
+      const title = getTitle();
+      const rune = getRune();
+      const diff = getDiff();
+
+      const adBonus = 1 + (state.spLevels.ad * 0.06) + (title.atkPct / 100) + (rune.atk / 100);
+      const enhBonus = 1 + (state.enhanceLv * 0.25);
+      const ascRed = Math.max(0.03, 1 - state.ascension * 0.055);
+      const towerRed = config.mode === 'tower' ? 0.02 : 1.0;
+
+      return Math.max(1, Math.round(u.baseAtk * rank.mult * adBonus * enhBonus * diff.dmgTaken * ascRed * towerRed));
+    }
+
+    function damageEnemy(en, rawDmg, isCrit = false) {
+      const armorMult = 100 / (100 + en.armor);
+      const dmg = Math.max(1, Math.round(rawDmg * armorMult));
+      en.hp -= dmg;
+
+      if (isCrit && state.floatTexts.length < 18) {
+        state.floatTexts.push({ x: en.x, y: en.y - 14, text: `${dmg}!`, color: '#fde047', life: 0.5 });
+      }
+
+      if (en.hp <= 0) {
+        const idx = state.enemies.indexOf(en);
+        if (idx !== -1) {
+          state.enemies.splice(idx, 1);
+          state.kills++;
+          const diff = getDiff();
+          state.score += Math.round((diff.coef / 10) * (1 + state.ascension * 0.05));
+          state.sp += Math.max(2, Math.round(diff.coef / 65));
+          state.mp = Math.min(state.maxMp, state.mp + 2);
+
+          // Green plague/acid burst effect on death (matching screenshot left-top green burst)
+          if (state.effects.length < 24) {
+            state.effects.push({ kind: 'acid', x: en.x, y: en.y, r: 16, life: 0.28, maxLife: 0.28 });
+          }
+
+          let step = 15;
+          if (state.kills > 10000) step = 30;
+          else if (state.kills > 2500) step = 15;
+          else if (state.kills > 1200) step = 8;
+          else if (state.kills > 900) step = 6;
+          else if (state.kills > 600) step = 8;
+          else if (state.kills > 300) step = 10;
+
+          if (state.kills % step === 0) state.minerals += 1;
+          if (state.round >= 10 && Math.random() < 0.04) state.minerals += 1;
+        }
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 6. LOTTERY DRAW (F1), REROLL, ENHANCE, MERGE, HIDDEN COMBO (F3) & ULTIMATES
+     * ============================================================================
+     */
+    function getDrawCost() {
+      return config.subModes.has('Hr') ? 20 : 2;
+    }
+
+    function rollRankIndex() {
+      const r = Math.random() * 100;
+      const diffIdx = DIFFICULTIES.findIndex(d => d.id === config.diffId);
+      const luck = diffIdx * 0.7;
+      if (r < 1.2 + luck * 0.15) return 7; // SXD
+      if (r < 3.5 + luck * 0.25) return 6; // 히든
+      if (r < 8.0 + luck * 0.4)  return 5; // 레전드
+      if (r < 16.0 + luck * 0.6) return 4; // 에픽
+      if (r < 30.0 + luck * 0.8) return 3; // 유니크
+      if (r < 52.0 + luck)       return 2; // 레어
+      if (r < 78.0)              return 1; // 매직
+      return 0;                            // 일반
+    }
+
+    function drawLotteryUnit() {
+      sfx.unlock();
+      const cost = getDrawCost();
+      if (state.minerals < cost) {
+        showToast(`광물이 부족합니다 (필요: 💎 ${cost})`);
+        return;
+      }
+      if (state.units.length >= MAX_FREEFORM_UNITS) {
+        showToast(`최대 배치 한도(${MAX_FREEFORM_UNITS}기)입니다! 합성 또는 판매하세요.`);
+        return;
+      }
+
+      state.minerals -= cost;
+      const tpl = UNIT_POOL[Math.floor(Math.random() * UNIT_POOL.length)];
+      const rankIdx = rollRankIndex();
+      const pos = findFreeformSpawnPosition();
+
+      const newUnit = {
+        uid: Date.now() + Math.random(),
+        x: pos.x,
+        y: pos.y,
+        ...tpl,
+        rankIdx,
+        cdTimer: 0,
+        isHidden: false
+      };
+      state.units.push(newUnit);
+      state.selectedUid = newUnit.uid;
+      sfx.summon(rankIdx);
+      showToast(`🎟️ [${RANKS[rankIdx].name}] ${tpl.name} 자유 배치 완료!`);
+      updateHud();
+      updateInspector();
+    }
+
+    function rerollSelectedGrade() {
+      sfx.unlock();
+      const u = state.units.find(x => x.uid === state.selectedUid);
+      if (!u) {
+        showToast('먼저 전장에서 등급을 재설정할 유닛을 터치하세요.');
+        return;
+      }
+      if (state.gas < 1) {
+        showToast('가스가 부족합니다 (필요: ⛽ 1)');
+        return;
+      }
+      state.gas -= 1;
+      u.rankIdx = rollRankIndex();
+      sfx.summon(u.rankIdx);
+      showToast(`🎲 [${u.name}] 등급 재설정 ➔ ${RANKS[u.rankIdx].name}!`);
+      updateHud();
+      updateInspector();
+    }
+
+    function enhanceAllUnits() {
+      sfx.unlock();
+      const cost = 3 + state.enhanceLv * 2;
+      if (state.minerals < cost) {
+        showToast(`광물이 부족합니다 (필요: 💎 ${cost})`);
+        return;
+      }
+      state.minerals -= cost;
+      state.enhanceLv++;
+      sfx.fanfare();
+      showToast(`⚔️ 전체 유닛 공격 강화 +${state.enhanceLv} 달성!`);
+      updateHud();
+      updateInspector();
+    }
+
+    function mergeSameGradeUnits() {
+      sfx.unlock();
+      for (let r = 0; r < RANKS.length - 1; r++) {
+        const same = state.units.filter(u => !u.isHidden && u.rankIdx === r);
+        if (same.length >= 2) {
+          const [u1, u2] = same;
+          state.units = state.units.filter(u => u.uid !== u2.uid);
+          u1.rankIdx = r + 1;
+          state.selectedUid = u1.uid;
+          sfx.fanfare();
+          showToast(`🧬 동급 합성 성공! [${RANKS[u1.rankIdx].name}] ${u1.name}`);
+          updateHud();
+          updateInspector();
+          return;
+        }
+      }
+      showToast('합성 가능한 동일 등급(일반~히든) 유닛 2기가 필요합니다.');
+    }
+
+    function findRecipeUnits(rec) {
+      const used = [];
+      for (const reqKey of rec.req) {
+        const found = state.units.find(u => u.key === reqKey && !used.includes(u.uid));
+        if (!found) return null;
+        used.push(found.uid);
+      }
+      return used;
+    }
+
+    function openHiddenModal() {
+      sfx.unlock();
+      state.paused = true;
+      const box = document.getElementById('hiddenRecipeList');
+      box.innerHTML = '';
+
+      HIDDEN_RECIPES.forEach(rec => {
+        const matchUids = findRecipeUnits(rec);
+        const ready = matchUids !== null;
+        const card = document.createElement('div');
+        card.className = 'bg-slate-950 border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2';
+        card.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-[10px] font-bold text-sky-300">${rec.cat}</div>
+            <div class="text-xs font-black text-white truncate">${rec.name}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">재료: <span class="text-amber-300 font-bold">${rec.reqText}</span> · 기본공격 ${rec.baseAtk}</div>
+          </div>
+          <button class="px-3 py-2 rounded-xl text-xs font-black shrink-0 ${
+            ready ? 'bg-sky-400 text-slate-950 active:scale-95' : 'bg-slate-800 text-slate-500'
+          }" ${ready ? '' : 'disabled'}>
+            ${ready ? '즉시 조합' : '재료 부족'}
+          </button>
+        `;
+        if (ready) {
+          card.querySelector('button').addEventListener('click', () => {
+            const [keepUid, removeUid] = matchUids;
+            const keepUnit = state.units.find(u => u.uid === keepUid);
+            const sx = keepUnit ? keepUnit.x : arena.innerRect.x + 80;
+            const sy = keepUnit ? keepUnit.y : arena.innerRect.y + 80;
+
+            state.units = state.units.filter(u => u.uid !== keepUid && u.uid !== removeUid);
+            const hero = {
+              uid: Date.now() + Math.random(),
+              x: sx,
+              y: sy,
+              key: rec.id,
+              name: rec.name,
+              race: rec.race,
+              cat: rec.cat,
+              baseAtk: rec.baseAtk,
+              range: rec.range,
+              cd: rec.cd,
+              hull: rec.hull,
+              trim: rec.trim,
+              splash: rec.splash,
+              rankIdx: 6,
+              cdTimer: 0,
+              isHidden: true
+            };
+            state.units.push(hero);
+            state.selectedUid = hero.uid;
+            document.getElementById('hiddenModal').classList.add('hidden');
+            state.paused = false;
+            sfx.fanfare();
+            showToast(`🔮 히든 유닛 [${rec.name}] 조합 완료!`);
+            updateHud();
+            updateInspector();
+          });
+        }
+        box.appendChild(card);
+      });
+
+      document.getElementById('hiddenModal').classList.remove('hidden');
+    }
+
+    function castUltimate(tier) {
+      sfx.unlock();
+      const costs = { 1: 25, 2: 50, 3: 85 };
+      const cost = costs[tier];
+      if (state.mp < cost) {
+        showToast(`성소 마나가 부족합니다 (필요: MP ${cost})`);
+        return;
+      }
+      state.mp -= cost;
+      const apMult = 1 + state.spLevels.ap * 0.10;
+
+      if (tier === 1) {
+        const dmg = Math.round((125 + state.round * 28) * apMult);
+        state.enemies.slice().forEach(en => {
+          damageEnemy(en, dmg, true);
+          state.effects.push({ kind: 'bolt', x: en.x, y: en.y, life: 0.25, maxLife: 0.25 });
+        });
+        sfx.shoot('protoss');
+        showToast(`⚡ 하급 전격 발동! 전 라인 ${dmg} 피해`);
+      } else if (tier === 2) {
+        const dmg = Math.round((165 + state.round * 34) * apMult);
+        state.enemies.slice().forEach(en => {
+          en.slowTimer = 4.0;
+          damageEnemy(en, dmg, false);
+        });
+        state.effects.push({
+          kind: 'ring',
+          x: arena.w * 0.5,
+          y: arena.h * 0.5,
+          r: Math.min(arena.w, arena.h) * 0.42,
+          color: '#22d3ee',
+          life: 0.45,
+          maxLife: 0.45
+        });
+        sfx.blast();
+        showToast(`❄️ 중급 빙결! 적 4초 빙결 + ${dmg} 피해`);
+      } else {
+        const dmg = Math.round((440 + state.round * 80) * apMult);
+        state.enemies.slice().forEach(en => damageEnemy(en, dmg, true));
+        state.effects.push({
+          kind: 'ring',
+          x: arena.w * 0.5,
+          y: arena.h * 0.5,
+          r: Math.max(arena.w, arena.h) * 0.5,
+          color: '#fb923c',
+          life: 0.6,
+          maxLife: 0.6
+        });
+        sfx.blast();
+        showToast(`☢️ 상급 핵폭격! 전장 초토화 (-${dmg})`);
+      }
+      updateHud();
+    }
+
+    /**
+     * ============================================================================
+     * 7. 60 FPS FIXED TIMESTEP SIMULATION
+     * ============================================================================
+     */
+    function stepPhysics(dt) {
+      if (!state.running || state.paused) return;
+      const simDt = dt * state.speedMult;
+
+      state.mp = Math.min(state.maxMp, state.mp + 1.8 * simDt);
+
+      // Spawn enemies
+      if (state.spawnQueue > 0) {
+        state.spawnCooldown -= simDt;
+        if (state.spawnCooldown <= 0) {
+          spawnEnemy();
+          state.spawnQueue--;
+          const interval = config.mode === 'rush' ? 0.24 : (state.round >= 115 ? 0.35 : 0.52);
+          state.spawnCooldown = interval;
+        }
+      }
+
+      // Move enemies along outer dark track
+      const wps = arena.waypoints;
+      for (let i = state.enemies.length - 1; i >= 0; i--) {
+        const en = state.enemies[i];
+        if (en.slowTimer > 0) en.slowTimer -= simDt;
+
+        const p0 = wps[en.wpIdx];
+        const p1 = wps[(en.wpIdx + 1) % 4];
+        const segLen = Math.max(1, Math.hypot(p1.x - p0.x, p1.y - p0.y));
+        const spd = en.speed * (en.slowTimer > 0 ? 0.45 : 1.0);
+
+        en.segT += (spd * simDt) / segLen;
+        if (en.segT >= 1) {
+          en.segT -= 1;
+          en.wpIdx = (en.wpIdx + 1) % 4;
+        }
+        const c0 = wps[en.wpIdx];
+        const c1 = wps[(en.wpIdx + 1) % 4];
+        en.x = c0.x + (c1.x - c0.x) * en.segT;
+        en.y = c0.y + (c1.y - c0.y) * en.segT;
+      }
+
+      // Freeform units target and shoot enemies
+      const rune = getRune();
+      const asMult = 1 + state.spLevels.as * 0.05 + rune.spd / 100;
+      const criChance = Math.min(0.95, 0.08 + state.spLevels.cri * 0.02 + rune.cri / 100);
+      const cdMult = 1.6 + state.spLevels.cd * 0.12 + rune.cd / 100;
+      const mcCount = 1 + state.spLevels.mc;
+
+      for (const u of state.units) {
+        u.cdTimer -= simDt * asMult;
+        if (u.cdTimer > 0) continue;
+
+        let target = null;
+        let bestDist = u.range;
+        for (const en of state.enemies) {
+          const d = Math.hypot(en.x - u.x, en.y - u.y);
+          if (d <= bestDist) {
+            bestDist = d;
+            target = en;
+          }
+        }
+
+        if (target) {
+          u.cdTimer = u.cd;
+          const isCrit = Math.random() < criChance;
+          let dmg = getUnitDamage(u);
+          if (isCrit) {
+            dmg = Math.round(dmg * cdMult * (1 + (mcCount - 1) * 0.35));
+            sfx.crit();
+          } else {
+            sfx.shoot(u.race);
+          }
+
+          state.projectiles.push({
+            x: u.x,
+            y: u.y,
+            tx: target.x,
+            ty: target.y,
+            isCrit,
+            race: u.race,
+            life: 0.18
+          });
+
+          if (u.splash > 0) {
+            for (const en of state.enemies.slice()) {
+              if (Math.hypot(en.x - target.x, en.y - target.y) <= u.splash) {
+                damageEnemy(en, dmg, isCrit && en === target);
+              }
+            }
+          } else {
+            damageEnemy(target, dmg, isCrit);
+          }
+        }
+      }
+
+      // Decay projectiles, effects, floatTexts
+      for (let i = state.projectiles.length - 1; i >= 0; i--) {
+        state.projectiles[i].life -= simDt;
+        if (state.projectiles[i].life <= 0) state.projectiles.splice(i, 1);
+      }
+      for (let i = state.effects.length - 1; i >= 0; i--) {
+        state.effects[i].life -= simDt;
+        if (state.effects[i].life <= 0) state.effects.splice(i, 1);
+      }
+      for (let i = state.floatTexts.length - 1; i >= 0; i--) {
+        state.floatTexts[i].y -= 24 * simDt;
+        state.floatTexts[i].life -= simDt;
+        if (state.floatTexts[i].life <= 0) state.floatTexts.splice(i, 1);
+      }
+
+      // Round timer & wave completion
+      state.roundTimer -= simDt;
+      const allDone = state.spawnQueue === 0 && state.enemies.length === 0;
+      if (allDone || state.roundTimer <= 0) {
+        const leaked = state.enemies.length + state.spawnQueue;
+        if (leaked > 0) {
+          const loss = config.subModes.has('SD') ? state.lives : Math.min(state.lives, Math.ceil(leaked / 4));
+          state.lives -= loss;
+          state.enemies = [];
+          state.spawnQueue = 0;
+          showToast(`⚠️ 잔여 적 ${leaked}기 돌파! 라이프 -${loss}`);
+        }
+
+        if (state.lives <= 0) {
+          state.lives = 0;
+          state.running = false;
+          updateHud();
+          openEndModal(false);
+          return;
+        }
+
+        const clearGoal = config.mode === 'eternal' ? 45 : 40;
+        if (state.round === clearGoal) {
+          sfx.fanfare();
+          state.sp += 250;
+          showToast(`🎉 ${clearGoal}라운드 기본 클리어! (+250 SP · 무한 과일 웨이브 돌입)`);
+        }
+
+        if (state.round >= state.maxRound) {
+          state.running = false;
+          updateHud();
+          openEndModal(true);
+          return;
+        }
+
+        if (state.round % 10 === 0) {
+          const bonusMin = 2 + Math.floor(state.round / 20);
+          state.minerals += bonusMin;
+          state.gas += 2;
+          showToast(`✨ ${state.round}R 돌파 보너스! +💎${bonusMin}, +⛽2`);
+        }
+
+        startRound(state.round + 1);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 8. REALISTIC SC2 RENDERER (MATCHING SCREENSHOT 1796265421920)
+     * ============================================================================
+     */
+    function renderArena() {
+      const { w, h, lotteryShrine } = arena;
+      ctx.drawImage(bgCache, 0, 0, w, h);
+
+      // 1. Lower-Right Golden/Green Circular Lottery Shrine (복권 성소 · 단축키: F1)
+      const ls = lotteryShrine;
+      const mpPct = Math.max(0, Math.min(1, state.mp / state.maxMp));
+      ctx.save();
+      // Drop shadow
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(ls.x + 4, ls.y + 6, ls.r + 5, ls.r + 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer green energy ring
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(ls.x, ls.y, ls.r + 3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Golden metallic body
+      const goldGrad = ctx.createRadialGradient(ls.x - 5, ls.y - 5, 3, ls.x, ls.y, ls.r);
+      goldGrad.addColorStop(0, '#fef9c3');
+      goldGrad.addColorStop(0.55, '#eab308');
+      goldGrad.addColorStop(1, '#854d0e');
+      ctx.fillStyle = goldGrad;
+      ctx.beginPath();
+      ctx.arc(ls.x, ls.y, ls.r - 1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // MP arc indicator
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(ls.x, ls.y, ls.r - 4, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * mpPct);
+      ctx.stroke();
+
+      // Label matching screenshot ("단축키: F1" + green tooltip strip)
+      ctx.font = '800 9.5px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText('복권 성소', ls.x, ls.y - 3);
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.9)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeText(`단축키: F1 · MP ${Math.floor(state.mp)}`, ls.x, ls.y + 9);
+      ctx.fillText(`단축키: F1 · MP ${Math.floor(state.mp)}`, ls.x, ls.y + 9);
+
+      // Green tooltip pill below Lottery Shrine ("유닛을 뽑으려면 이 성소를 클릭하세요")
+      const pillW = Math.min(168, arena.innerRect.w * 0.58);
+      const pillH = 16;
+      const pillX = Math.min(w - pillW - 6, Math.max(6, ls.x - pillW * 0.5));
+      const pillY = Math.min(h - pillH - 4, ls.y + ls.r + 6);
+      ctx.fillStyle = 'rgba(15, 35, 22, 0.9)';
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.65)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.font = '700 8.5px Inter, sans-serif';
+      ctx.fillStyle = '#bbf7d0';
+      ctx.fillText('유닛을 뽑으려면 이 성소를 클릭하세요', pillX + pillW * 0.5, pillY + 11);
+      ctx.restore();
+
+      // 2. Selected Unit Range Circle & Selection Ring
+      const selUnit = state.units.find(u => u.uid === state.selectedUid);
+      if (selUnit) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(34, 197, 94, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(selUnit.x, selUnit.y, selUnit.range, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(selUnit.x, selUnit.y + 4, 17, 11, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Freeform Stationed SC2 Units (with realistic ground shadows & silhouettes)
+      for (const u of state.units) {
+        drawFreeformSc2Unit(u);
+      }
+
+      // 4. Marching Enemies on Outer Track
+      for (const en of state.enemies) {
+        drawEnemyEntity(en);
+      }
+
+      // 5. Golden Laser Beams & Siege Projectiles (matching screenshot golden diagonal beams)
+      for (const pr of state.projectiles) {
+        ctx.save();
+        ctx.shadowColor = pr.isCrit ? '#fde047' : '#f59e0b';
+        ctx.shadowBlur = 8;
+        ctx.strokeStyle = pr.isCrit ? '#fef08a' : '#fbbf24';
+        ctx.lineWidth = pr.isCrit ? 3.2 : 2.2;
+        ctx.beginPath();
+        ctx.moveTo(pr.x, pr.y);
+        ctx.lineTo(pr.tx, pr.ty);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(pr.tx, pr.ty, pr.isCrit ? 4.5 : 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 6. Green Plague / Ultimate Blast Effects
+      for (const ef of state.effects) {
+        const alpha = Math.max(0, ef.life / ef.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (ef.kind === 'acid') {
+          const g = ctx.createRadialGradient(ef.x, ef.y, 1, ef.x, ef.y, ef.r * (1.3 - alpha * 0.4));
+          g.addColorStop(0, '#bbf7d0');
+          g.addColorStop(0.5, '#22c55e');
+          g.addColorStop(1, 'rgba(22, 163, 74, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(ef.x, ef.y, ef.r * (1.3 - alpha * 0.4), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (ef.kind === 'bolt') {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(ef.x - 6, ef.y - 22);
+          ctx.lineTo(ef.x + 5, ef.y - 8);
+          ctx.lineTo(ef.x - 4, ef.y);
+          ctx.lineTo(ef.x + 6, ef.y + 10);
+          ctx.stroke();
+        } else if (ef.kind === 'ring') {
+          ctx.strokeStyle = ef.color;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(ef.x, ef.y, ef.r * (1.15 - alpha * 0.35), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 7. Floating Crit Numbers
+      ctx.font = '900 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      for (const ft of state.floatTexts) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.life / 0.5);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+    }
+
+    /**
+     * ============================================================================
+     * UNIT SPRITES — 실제 SC2 유닛 형태 벡터 드로잉 (좌향, 로컬 좌표 약 ±14)
+     * ============================================================================
+     */
+    const SPRITE_OUT = '#0b1120';
+    function spRR(x, y, w, h, rad, fill, stroke) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, rad);
+      ctx.fillStyle = fill; ctx.fill();
+      ctx.strokeStyle = stroke || SPRITE_OUT; ctx.lineWidth = 1; ctx.stroke();
+    }
+    function spCirc(x, y, r, fill, stroke) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = fill; ctx.fill();
+      if (stroke !== null) { ctx.strokeStyle = stroke || SPRITE_OUT; ctx.lineWidth = 1; ctx.stroke(); }
+    }
+    function spEll(x, y, rx, ry, fill, stroke, rot = 0) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+      ctx.fillStyle = fill; ctx.fill();
+      if (stroke !== null) { ctx.strokeStyle = stroke || SPRITE_OUT; ctx.lineWidth = 1; ctx.stroke(); }
+    }
+    function spPoly(pts, fill, stroke) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill();
+      if (stroke !== null) { ctx.strokeStyle = stroke || SPRITE_OUT; ctx.lineWidth = 1; ctx.stroke(); }
+    }
+    function spLine(pts, w, col, glow) {
+      ctx.save();
+      if (glow) { ctx.shadowColor = col; ctx.shadowBlur = 6; }
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = col; ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.stroke();
+      ctx.restore();
+    }
+    function spGlow(x, y, r, col) {
+      ctx.save();
+      ctx.shadowColor = col; ctx.shadowBlur = 8;
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    function spGhost(H, T, ox, oy, sc, alpha) {
+      ctx.save();
+      ctx.translate(ox, oy); ctx.scale(sc, sc); ctx.globalAlpha = alpha;
+      spPoly([[3, -6], [11, 11], [-3, 11]], 'rgba(15,23,42,0.75)', null);        // 클로킹 망토
+      spRR(-4, 5, 3.5, 8, 1.2, '#1e293b');                                      // 다리
+      spRR(1, 5, 3.5, 8, 1.2, '#1e293b');
+      spRR(-4.5, -5, 9, 12, 3, H);                                              // 몸통
+      spRR(-14, -4.5, 6, 2.2, 1, '#0b1220');                                    // 총신 앞
+      spRR(-9, -4, 18, 2.8, 1, '#0b1220');                                      // 저격 소총
+      spRR(-1, -7, 4, 2, 1, '#334155');                                         // 스코프
+      spCirc(-14, -3.4, 1.2, T, null);
+      spCirc(0, -9.5, 4.3, H);                                                  // 헬멧
+      spRR(-4.2, -10.8, 6.2, 3, 1.4, T);                                        // 바이저
+      ctx.restore();
+    }
+
+    function drawUnitSprite(u) {
+      const H = u.hull, T = u.trim;
+      switch (u.key) {
+        case 'marine':
+          spRR(-5, 5, 4, 8, 1.2, '#1e293b'); spRR(1, 5, 4, 8, 1.2, '#1e293b');
+          spRR(-6, -4, 12, 11, 3, H);
+          spCirc(-6, -3, 3.6, '#475569'); spCirc(6, -3, 3.6, '#475569');
+          spLine([[-3, 0], [-9, -0.5]], 3, H);
+          spRR(-15, -2.2, 14, 3.2, 1, '#0b1220'); spGlow(-15, -0.6, 1.3, T);
+          spCirc(0, -9, 5, H); spRR(-5, -10.5, 6.5, 3.4, 1.5, T);
+          break;
+        case 'marauder':
+          spRR(-6, 4, 5, 9, 1.5, '#292524'); spRR(1, 4, 5, 9, 1.5, '#292524');
+          spRR(4, -6, 5, 9, 1.5, '#57534e');
+          spRR(-8, -5, 16, 12, 4, H);
+          spCirc(-8, -3, 5, '#450a0a'); spCirc(8, -3, 5, '#450a0a');
+          spRR(-16, -4, 10, 4, 1, '#1c1917'); spRR(-16, 1.5, 10, 4, 1, '#1c1917');
+          spGlow(-16, -2, 1.3, T); spGlow(-16, 3.5, 1.3, T);
+          spCirc(0, -9.5, 4.2, '#292524'); spRR(-4, -10.5, 5.5, 2.4, 1, T);
+          break;
+        case 'tank':
+          spRR(-13, 5, 26, 8, 4, '#1f2937');
+          [-8, -2.7, 2.7, 8].forEach(x => spCirc(x, 9, 2.4, '#475569'));
+          spPoly([[-11, 5], [-8, -2], [9, -2], [12, 5]], H);
+          spCirc(1, -4, 6, H);
+          spRR(-18, -6, 17, 3.2, 1, '#0b1220'); spRR(-19, -6.5, 3, 4.2, 1, T);
+          spLine([[-4, -4], [6, -4]], 1.4, T);
+          spLine([[8, -8], [9, -14]], 1, '#94a3b8');
+          break;
+        case 'zealot':
+          spRR(-4.5, 6, 3.4, 8, 1.2, H); spRR(1, 6, 3.4, 8, 1.2, H);
+          spPoly([[-5.5, -5], [5.5, -5], [4, 7], [-4, 7]], H);
+          spLine([[-4, 0], [4, 0]], 1.4, T);
+          spEll(0, -9.5, 3.6, 5, H);
+          spGlow(-1.2, -10, 1, T); spGlow(1.4, -10, 1, T);
+          spLine([[-4, -2], [-15, -10]], 2.6, T, true);
+          spLine([[-3, 2], [-15, 3]], 2.6, T, true);
+          spCirc(-4, -1, 2.4, H);
+          spCirc(5, -3, 2.6, '#a16207');
+          break;
+        case 'stalker':
+          [[[-5, 3], [-9, 7], [-8, 13]], [[-1, 3], [-3, 8], [-2, 13]],
+           [[3, 3], [6, 8], [7, 13]], [[6, 2], [11, 6], [12, 12]]].forEach(p => spLine(p, 2.3, H));
+          spEll(0, 0, 8, 5, H);
+          spEll(-9, -1.5, 4.6, 3.3, H);
+          spGlow(-11.2, -2, 1.5, T);
+          spCirc(6, -4.5, 3, '#0e7490'); spGlow(6, -4.5, 1.4, T);
+          spLine([[-3, -4], [4, -4]], 1.3, T);
+          break;
+        case 'immortal':
+          spRR(-5, 5, 4.5, 9, 1.5, '#78350f'); spRR(1, 5, 4.5, 9, 1.5, '#78350f');
+          spRR(-7, -5, 14, 12, 3, H);
+          spLine([[-5, 0], [5, 0]], 1.4, T);
+          spEll(0, -9, 3.6, 3, H); spGlow(-1.5, -9.2, 1, T);
+          spRR(-15, -2, 10, 4, 1.8, '#451a03'); spGlow(-15, 0, 1.4, T);
+          ctx.save();
+          ctx.globalAlpha = 0.55; ctx.fillStyle = T; ctx.strokeStyle = T; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.ellipse(-9, -1, 4, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.restore();
+          break;
+        case 'hydralisk': {
+          ctx.save(); ctx.lineCap = 'round';
+          ctx.strokeStyle = H; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.moveTo(8, 13); ctx.bezierCurveTo(12, 6, -2, 6, 3, -1); ctx.stroke();
+          ctx.strokeStyle = SPRITE_OUT; ctx.lineWidth = 1;
+          ctx.restore();
+          spCirc(2, 3, 4.3, H); spCirc(0, -3, 4.8, H);
+          spPoly([[-1, -12], [4, -19], [6, -10]], T);
+          spEll(-3.5, -9, 4.8, 3.6, H, null, -0.25);
+          spGlow(-6, -10, 1.2, '#fde047');
+          spLine([[-4, -2], [-10, -7], [-15, -2]], 2.2, '#e9d5ff');
+          spLine([[-3, 1], [-9, 3], [-14, 8]], 2.2, '#e9d5ff');
+          [[4, -2], [6, 2], [8, 6]].forEach(p => spPoly([[p[0], p[1] - 2], [p[0] + 3, p[1]], [p[0], p[1] + 2]], T, null));
+          break;
+        }
+        case 'ultralisk':
+          [[[-4, 5], [-8, 13]], [[0, 6], [-1, 13]], [[6, 6], [8, 13]], [[10, 4], [13, 12]]].forEach(p => spLine(p, 3.2, H));
+          spEll(2, 0, 10.5, 7.5, H);
+          spEll(-9, -2, 5.2, 4.6, H);
+          spPoly([[-5, -8], [3, -9], [8, -4], [-2, -3]], '#4a044e');
+          spGlow(-12, -3, 1.2, '#fde047');
+          ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(-8, -4); ctx.quadraticCurveTo(-19, -3, -17, -14); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(-8, 1); ctx.quadraticCurveTo(-19, 3, -17, 12); ctx.stroke();
+          ctx.restore();
+          [[-1, -7], [4, -7], [9, -3]].forEach(p => spCirc(p[0], p[1], 1.8, T, null));
+          break;
+        case 'ghost_squad':
+          spGhost(H, T, 9, 1, 0.72, 0.85);
+          spGhost(H, T, -1, 0, 1, 1);
+          break;
+        case 'thor_artillery':
+          spRR(-8.5, 4, 6.5, 10, 2, '#1c1917'); spRR(2, 4, 6.5, 10, 2, '#1c1917');
+          spRR(-9, -7, 18, 13, 3, H);
+          spLine([[-6, -1], [6, -1]], 1.6, T, true);
+          spRR(-3.5, -12.5, 7, 5.5, 2, '#292524'); spGlow(-1.5, -10, 1.3, T);
+          spRR(-18, -10, 11, 4, 1.2, '#0b0b0b'); spRR(-18, -4, 11, 4, 1.2, '#0b0b0b');
+          spGlow(-18, -8, 1.4, T); spGlow(-18, -2, 1.4, T);
+          spRR(8, -7, 6, 10, 2, '#57534e');
+          break;
+        case 'dark_archon': {
+          const g = ctx.createRadialGradient(0, -1, 1, 0, -1, 14);
+          g.addColorStop(0, '#f5d0fe'); g.addColorStop(0.45, T); g.addColorStop(1, 'rgba(88,28,135,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -1, 14, 0, Math.PI * 2); ctx.fill();
+          spLine([[-12, -7], [-7, -3], [-10, 2], [-5, 5]], 1.5, '#e9d5ff', true);
+          spLine([[12, -6], [7, -2], [10, 3], [5, 6]], 1.5, '#e9d5ff', true);
+          spLine([[-2, -14], [1, -9], [-1, -6]], 1.5, '#e9d5ff', true);
+          spCirc(0, -1, 6.5, '#1e0b2e', T);
+          spGlow(-2.4, -2, 1.3, '#fef08a'); spGlow(2.4, -2, 1.3, '#fef08a');
+          break;
+        }
+        case 'colossus_prime':
+          spLine([[-5, -4], [-11, 13]], 3, H); spLine([[5, -4], [11, 13]], 3, H); spLine([[0, -3], [0, 13]], 3, H);
+          spRR(-9, -13, 18, 9, 3.5, H);
+          spLine([[-6, -8], [6, -8]], 1.4, T);
+          spCirc(-4, -9, 2.8, '#1c1917'); spGlow(-4, -9, 1.7, T);
+          spCirc(4, -9, 2.8, '#1c1917'); spGlow(4, -9, 1.7, T);
+          spLine([[-6, -9], [-16, -6]], 1.4, T, true);
+          break;
+        case 'brutalisk':
+          spRR(-7, 4, 5.5, 10, 2, H); spRR(2, 4, 5.5, 10, 2, H);
+          spEll(2, 0, 11.5, 8.5, H);
+          spEll(-10, -3, 5.8, 5.2, H);
+          spPoly([[-12, -7], [-18, -16], [-9, -8]], '#e5e7eb');
+          spPoly([[-7, -8], [-8, -17], [-3, -8]], '#e5e7eb');
+          spGlow(-12.5, -3.5, 1.4, T);
+          spLine([[-6, 2], [-14, 8], [-17, 4]], 4, H);
+          spLine([[-17, 4], [-19, 1]], 2, '#e5e7eb');
+          [[0, -8], [6, -8], [11, -4]].forEach(p => spPoly([[p[0] - 2, p[1]], [p[0], p[1] - 6], [p[0] + 2, p[1]]], T));
+          break;
+        case 'hybrid_nemesis':
+          [-1, 1].forEach(s => {
+            spLine([[s * 5, 2], [s * 13, -6], [s * 15, 12]], 2.3, H);
+            spLine([[s * 4, 4], [s * 10, 3], [s * 11, 12]], 2, H);
+          });
+          spPoly([[2, -5], [8, -17], [6, -4]], T);
+          spPoly([[-2, -5], [-8, -17], [-6, -4]], T);
+          spEll(0, 0, 7.5, 6.5, H);
+          spPoly([[-6, -2], [-15, 0], [-6, 3]], H);
+          spGlow(0, 0, 3.4, T);
+          spGlow(-12, 0.3, 1.2, T);
+          break;
+        default:
+          spCirc(0, 0, 9, H); spGlow(0, 0, 3.4, T);
+      }
+    }
+
+    function drawUnitBody(u, r, rank) {
+      // 랭크 색 지면 링 (등급 식별)
+      ctx.save();
+      ctx.strokeStyle = rank.color;
+      ctx.lineWidth = u.isHidden ? 2.6 : 2;
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(u.x, u.y + r * 0.95, r * 0.95, r * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(u.x, u.y);
+      const s = (r / 12.5) * (u.isHidden ? 0.95 : 0.9);
+      ctx.scale(s, s);
+      drawUnitSprite(u);
+      ctx.restore();
+    }
+
+
+    function drawFreeformSc2Unit(u) {
+      const rank = RANKS[u.rankIdx] || RANKS[0];
+      const r = u.isHidden ? 15 : 12.5;
+
+      ctx.save();
+      // Realistic directional ground shadow (matching screenshot diagonal shadows)
+      ctx.fillStyle = 'rgba(28, 25, 23, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(u.x + 6, u.y + 7, r * 1.15, r * 0.58, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawUnitBody(u, r, rank);
+
+      // Crisp Rank Tag above unit
+      ctx.font = '800 9px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = rank.color;
+      ctx.fillText(rank.name, u.x, u.y - r - 4);
+      ctx.restore();
+    }
+
+    function drawEnemyEntity(en) {
+      const r = 10;
+      ctx.save();
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(en.x + 3, en.y + 6, r, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (en.isFruit) {
+        ctx.fillStyle = en.vis.color;
+        ctx.beginPath();
+        ctx.arc(en.x, en.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = en.vis.leaf;
+        ctx.fillRect(en.x - 3, en.y - r - 3, 6, 4);
+      } else {
+        ctx.fillStyle = en.vis.color;
+        ctx.beginPath();
+        ctx.arc(en.x, en.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = en.slowTimer > 0 ? '#38bdf8' : en.vis.accent;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(en.x - 4, en.y - 3, 2.5, 2.5);
+        ctx.fillRect(en.x + 1.5, en.y - 3, 2.5, 2.5);
+      }
+
+      // SC2 Segmented Purple/Green HP Bar above monster (matching screenshot left-side HP bars)
+      const hpPct = Math.max(0, en.hp / en.maxHp);
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(en.x - 13, en.y - 17, 26, 4);
+      ctx.fillStyle = en.slowTimer > 0 ? '#38bdf8' : (hpPct > 0.45 ? '#a855f7' : '#ef4444');
+      ctx.fillRect(en.x - 13, en.y - 17, 26 * hpPct, 4);
+      ctx.restore();
+    }
+
+    /**
+     * ============================================================================
+     * 9. FREEFORM DRAG-AND-DROP & SHRINE DIRECT TAP CONTROLS
+     * ============================================================================
+     */
+    canvas.addEventListener('pointerdown', (e) => {
+      sfx.unlock();
+      if (!state.running || state.paused) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      // 1. Check if user tapped a freeform unit -> select & start dragging
+      for (let i = state.units.length - 1; i >= 0; i--) {
+        const u = state.units[i];
+        if (Math.hypot(px - u.x, py - u.y) <= 20) {
+          state.selectedUid = u.uid;
+          state.draggingUid = u.uid;
+          state.dragOffsetX = u.x - px;
+          state.dragOffsetY = u.y - py;
+          canvas.setPointerCapture(e.pointerId);
+          updateInspector();
+          return;
+        }
+      }
+
+      // 2. Check if user tapped Lottery Shrine (F1) -> direct lottery draw!
+      const ls = arena.lotteryShrine;
+      if (Math.hypot(px - ls.x, py - ls.y) <= ls.r + 10) {
+        drawLotteryUnit();
+        return;
+      }
+
+      // 3. Check if user tapped Combination Shrine (F3) -> direct open Hidden Combinations!
+      const cs = arena.comboShrine;
+      if (Math.hypot(px - cs.x, py - cs.y) <= cs.r + 10) {
+        openHiddenModal();
+        return;
+      }
+
+      // 4. Tap empty floor -> deselect unit (show Lottery Shrine inspector)
+      state.selectedUid = null;
+      updateInspector();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.draggingUid) return;
+      const u = state.units.find(x => x.uid === state.draggingUid);
+      if (!u) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left + state.dragOffsetX;
+      const py = e.clientY - rect.top + state.dragOffsetY;
+
+      u.x = clampUnitX(px);
+      u.y = clampUnitY(py);
+    });
+
+    const endDrag = () => {
+      state.draggingUid = null;
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    // PC Keyboard Shortcuts (F1 = Draw, F3 = Hidden Combo)
+    window.addEventListener('keydown', (e) => {
+      if (!state.running) return;
+      if (e.code === 'F1') {
+        e.preventDefault();
+        drawLotteryUnit();
+      } else if (e.code === 'F3') {
+        e.preventDefault();
+        openHiddenModal();
+      }
+    });
+
+    /**
+     * ============================================================================
+     * 10. HUD, INSPECTOR, START LOBBY & ENCYCLOPEDIA MODAL
+     * ============================================================================
+     */
+    function updateHud() {
+      const title = getTitle();
+      document.getElementById('hudTitleBadge').textContent = title.name.split(' ')[0];
+      document.getElementById('hudRoundText').textContent = `ROUND : ${state.round}`;
+      document.getElementById('hudWaveState').textContent = state.spawnQueue > 0 ? '소환중' : '교전중';
+
+      const activeEnemies = state.enemies.length + state.spawnQueue;
+      document.getElementById('hudEnemyCount').textContent = `적 ${activeEnemies}/40`;
+      document.getElementById('hudTimer').textContent = `${Math.max(0, state.roundTimer).toFixed(1)}s`;
+      document.getElementById('hudMinerals').textContent = state.minerals;
+      document.getElementById('hudGas').textContent = state.gas;
+      document.getElementById('hudLives').textContent = state.lives;
+      document.getElementById('hudSp').textContent = state.sp.toLocaleString();
+      document.getElementById('ascensionBtn').textContent = `고행 ${state.ascension}`;
+
+      document.getElementById('drawCostLabel').textContent = `💎 ${getDrawCost()}`;
+      document.getElementById('enhanceCostLabel').textContent = `💎 ${3 + state.enhanceLv * 2}`;
+
+      const readyCount = HIDDEN_RECIPES.filter(r => findRecipeUnits(r) !== null).length;
+      document.getElementById('hiddenReadyLabel').textContent = readyCount > 0 ? `조합가능 ${readyCount}` : '조합식';
+    }
+
+    function updateInspector() {
+      const u = state.units.find(x => x.uid === state.selectedUid);
+      const sellBtn = document.getElementById('sellUnitBtn');
+      const port = document.getElementById('selPortrait');
+
+      if (!u) {
+        port.textContent = '🏛️';
+        port.style.borderColor = 'rgba(52, 211, 153, 0.65)';
+        document.getElementById('selTitle').textContent = `복권 성소 (로봇 · 구조물) · 배치 ${state.units.length}/${MAX_FREEFORM_UNITS}기`;
+        document.getElementById('selSub').textContent = `유닛을 드래그해 원하는 위치로 이동 · 성소 클릭 시 즉시 뽑기(F1)`;
+        sellBtn.classList.add('hidden');
+      } else {
+        const rank = RANKS[u.rankIdx] || RANKS[0];
+        const dmg = getUnitDamage(u);
+        port.textContent = rank.name.slice(0, 2);
+        port.style.borderColor = rank.color;
+        document.getElementById('selTitle').textContent = `[${rank.name}] ${u.name} (+${state.enhanceLv})`;
+        document.getElementById('selSub').textContent = `공격력 ${dmg} · 사거리 ${u.range} · 드래그로 위치 이동 가능`;
+        sellBtn.classList.remove('hidden');
+      }
+    }
+
+    function renderStartLobby() {
+      const modeGrid = document.getElementById('modeGrid');
+      modeGrid.innerHTML = '';
+      MODES.forEach(m => {
+        const active = config.mode === m.id;
+        const btn = document.createElement('button');
+        btn.className = `p-2.5 rounded-xl border text-left transition ${
+          active ? 'bg-amber-400/15 border-amber-400 text-amber-200' : 'bg-slate-950 border-slate-800 text-slate-300'
+        }`;
+        btn.innerHTML = `
+          <div class="text-xs font-black ${active ? 'text-amber-300' : 'text-white'}">${m.name}</div>
+          <div class="text-[10px] text-slate-400 mt-0.5 leading-tight">${m.desc}</div>
+        `;
+        btn.addEventListener('click', () => { config.mode = m.id; renderStartLobby(); });
+        modeGrid.appendChild(btn);
+      });
+
+      const diffGrid = document.getElementById('diffGrid');
+      diffGrid.innerHTML = '';
+      DIFFICULTIES.forEach(d => {
+        const active = config.diffId === d.id;
+        const btn = document.createElement('button');
+        btn.className = `px-2 py-1.5 rounded-lg border text-[11px] font-black truncate ${
+          active ? 'bg-sky-500 text-slate-950 border-sky-300' : 'bg-slate-950 border-slate-800 text-slate-300'
+        }`;
+        btn.textContent = d.name;
+        btn.addEventListener('click', () => {
+          config.diffId = d.id;
+          document.getElementById('diffSummaryBadge').textContent = `${d.name} · 계수 ${d.coef}`;
+          renderStartLobby();
+        });
+        diffGrid.appendChild(btn);
+      });
+
+      const subGrid = document.getElementById('subModeGrid');
+      subGrid.innerHTML = '';
+      SUB_MODES.forEach(sm => {
+        const active = config.subModes.has(sm.id);
+        const btn = document.createElement('button');
+        btn.className = `py-1.5 rounded-lg border text-xs font-black ${
+          active ? 'bg-emerald-500 text-slate-950 border-emerald-300' : 'bg-slate-950 border-slate-800 text-slate-300'
+        }`;
+        btn.textContent = sm.name;
+        btn.title = sm.desc;
+        btn.addEventListener('click', () => {
+          if (config.subModes.has(sm.id)) config.subModes.delete(sm.id);
+          else config.subModes.add(sm.id);
+          renderStartLobby();
+        });
+        subGrid.appendChild(btn);
+      });
+
+      const titleSel = document.getElementById('titleSelect');
+      titleSel.innerHTML = TITLES.map(t => `<option value="${t.id}" ${t.id === config.titleId ? 'selected' : ''}>${t.name}</option>`).join('');
+      titleSel.onchange = (e) => { config.titleId = e.target.value; };
+
+      const runeSel = document.getElementById('runeSelect');
+      runeSel.innerHTML = RUNES.map(r => `<option value="${r.id}" ${r.id === config.runeId ? 'selected' : ''}>${r.name}</option>`).join('');
+      runeSel.onchange = (e) => { config.runeId = e.target.value; };
+    }
+
+    function startNewMatch() {
+      sfx.unlock();
+      const title = getTitle();
+      const rune = getRune();
+
+      state.running = true;
+      state.paused = false;
+      state.maxRound = (config.mode === 'rush' || config.subModes.has('HY')) ? 115 : 300;
+      state.minerals = 5 + title.startMin + rune.min;
+      state.gas = 1 + Math.floor(rune.gas / 4);
+      state.lives = config.subModes.has('SD') ? 1 : 20;
+      state.mp = 50;
+      state.kills = 0;
+      state.score = 0;
+      state.ascension = 0;
+      state.enhanceLv = 0;
+      state.units = [];
+      state.selectedUid = null;
+      state.draggingUid = null;
+      state.enemies = [];
+      state.projectiles = [];
+      state.effects = [];
+      state.floatTexts = [];
+
+      document.getElementById('titleScreen').classList.add('hidden');
+      document.getElementById('endModal').classList.add('hidden');
+      resizeBattleCanvas();
+
+      // Spawn 2 starter units hugging left defense line like the screenshot
+      const leftX = arena.innerRect.x + 34;
+      const midY = arena.innerRect.y + arena.innerRect.h * 0.45;
+      const u1 = { uid: 1, x: leftX, y: midY - 22, ...UNIT_POOL[0], rankIdx: 0, cdTimer: 0, isHidden: false };
+      const u2 = { uid: 2, x: leftX + 26, y: midY + 14, ...UNIT_POOL[4], rankIdx: 1, cdTimer: 0, isHidden: false };
+      state.units.push(u1, u2);
+      state.selectedUid = u2.uid;
+
+      startRound(1);
+      updateInspector();
+      sfx.fanfare();
+      showToast('⚔️ 자유 배치 전장 개시! 유닛을 드래그해 원하는 곳에 배치하세요.');
+    }
+
+    function openCodexModal(tab = 'sp') {
+      sfx.unlock();
+      state.paused = true;
+      document.getElementById('codexSpText').textContent = state.sp.toLocaleString();
+      document.getElementById('codexKillsText').textContent = state.kills.toLocaleString();
+
+      document.querySelectorAll('.codex-tab').forEach(btn => {
+        const cur = btn.dataset.tab === tab;
+        btn.className = `codex-tab px-2.5 py-1 rounded-lg text-[11px] font-black whitespace-nowrap ${
+          cur ? 'bg-indigo-500 text-white' : 'bg-slate-800 text-slate-300'
+        }`;
+      });
+
+      const body = document.getElementById('codexBody');
+      if (tab === 'sp') {
+        body.innerHTML = '';
+        SP_UPGRADES.forEach(up => {
+          const lv = state.spLevels[up.id] || 0;
+          const cost = up.baseCost + lv * 35;
+          const canBuy = lv < up.max && state.sp >= cost;
+          const row = document.createElement('div');
+          row.className = 'bg-slate-900 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between gap-2';
+          row.innerHTML = `
+            <div>
+              <div class="font-black text-white">${up.name} <span class="text-amber-300">LV.${lv}/${up.max}</span></div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${up.desc}</div>
+            </div>
+            <button class="px-3 py-1.5 rounded-xl text-xs font-black shrink-0 ${
+              canBuy ? 'bg-indigo-500 text-white active:scale-95' : 'bg-slate-800 text-slate-500'
+            }" ${canBuy ? '' : 'disabled'}>
+              ${lv >= up.max ? 'MAX' : `${cost} SP`}
+            </button>
+          `;
+          if (canBuy) {
+            row.querySelector('button').addEventListener('click', () => {
+              state.sp -= cost;
+              state.spLevels[up.id] = lv + 1;
+              sfx.fanfare();
+              updateHud();
+              updateInspector();
+              openCodexModal('sp');
+            });
+          }
+          body.appendChild(row);
+        });
+      } else if (tab === 'diff') {
+        body.innerHTML = `
+          <div class="text-[11px] text-slate-300 mb-2">
+            클래식 40R / 이터널 45R 기본 클리어 후 300R까지 무한 과일 웨이브(파인애플·수박 등)가 이어집니다.
+          </div>
+          <div class="space-y-1.5">
+            ${DIFFICULTIES.map(d => `
+              <div class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between">
+                <div>
+                  <span class="font-black text-sky-300">${d.name}</span>
+                  <span class="text-[10px] text-slate-400 ml-1.5">피해 ${Math.round(d.dmgTaken * 100)}% · 이속 +${Math.round(d.spd * 100)}%</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-[11px] font-black text-amber-300">계수 ${d.coef}</span>
+                  <div class="text-[10px] text-emerald-300">${d.rune}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else if (tab === 'modes') {
+        body.innerHTML = `
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
+            <div class="font-black text-amber-300">🎮 모드 & 라운드별 스폰 공식</div>
+            <p class="text-slate-300">1~40R 라운드당 30마리, 41R부터 50마리에서 10R마다 +10마리 증가(151R 192마리부터 +12, 201R 294마리부터 +14, 251R 416마리부터 +16).</p>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
+            <div class="font-black text-rose-300">🔥 고행 (1~17(M)) & 전설 고행 (Legend S / SS / SSS)</div>
+            <p class="text-slate-300">40라운드 이후 상단 [고행] 버튼으로 단계를 올릴 수 있으며 총 데미지 감소율이 커지는 대신 획득 점수와 스타·경험치 보상이 대폭 증가합니다.</p>
+          </div>
+        `;
+      } else if (tab === 'titles') {
+        body.innerHTML = `
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
+            <div class="font-black text-amber-300">👑 타이틀 & 더 제로 승단 (입문 I ~ 신황 XI)</div>
+            <p class="text-slate-300">루키 → 비기너 → 아마추어 → 프로 → 엑스퍼트 → 마스터 → 디바인 → 더 원 → 더 제로 순으로 승급하며, 승단 포인트(최대 800pt)에 따라 쥬얼 슬롯(최대 24개), 총 데미지(+16%), 각성석 추가 획득 혜택을 얻습니다.</p>
+          </div>
+        `;
+      } else if (tab === 'runes') {
+        body.innerHTML = `
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
+            <div class="font-black text-sky-300">💠 룬 · 버닝 룬 · 고유 룬 · 이달의 룬</div>
+            <p class="text-slate-300">마스터·얼티밋·파이널·위너스·카오스(총데미지 2배)·코스모스(유닛가속·슈퍼쉴드 면역) 룬과 고유 룬(더 룬 오브 이지랭크·도네이션·더블카드 등)으로 전력을 극대화합니다.</p>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
+            <div class="font-black text-purple-300">✨ 15강 각성 (ⓐ~ⓔ) & @Tran · 슬롯 인첸트</div>
+            <p class="text-slate-300">+15강 룬에 각성석을 사용해 ⓐ공격력 2배, ⓑ공속 2배, ⓒ사거리 +1, ⓓ치명타 피해 +30%, ⓔ방어력 감소 +10% 및 초월 버프(@Tran)를 적용합니다.</p>
+          </div>
+        `;
+      }
+
+      document.getElementById('codexModal').classList.remove('hidden');
+    }
+
+    function openEndModal(victory) {
+      document.getElementById('endEmoji').textContent = victory ? '🏆' : '💥';
+      document.getElementById('endTitle').textContent = victory ? '300라운드 완전 정복!' : '방어선 돌파 (GAME OVER)';
+      document.getElementById('endDesc').textContent = victory
+        ? `${getDiff().name} 난이도 모든 웨이브를 방어했습니다!`
+        : `${state.round}라운드에서 라이프가 모두 소진되었습니다.`;
+      document.getElementById('endRoundVal').textContent = `ROUND : ${state.round}`;
+      document.getElementById('endScoreVal').textContent = `${state.sp.toLocaleString()} SP`;
+      document.getElementById('endModal').classList.remove('hidden');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const pill = document.getElementById('toastPill');
+      document.getElementById('toastText').textContent = msg;
+      pill.classList.remove('opacity-0');
+      pill.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        pill.classList.remove('opacity-100');
+        pill.classList.add('opacity-0');
+      }, 1850);
+    }
+
+    // Button Event Bindings
+    document.getElementById('startGameBtn').addEventListener('click', startNewMatch);
+    document.getElementById('restartBtn').addEventListener('click', startNewMatch);
+    document.getElementById('endToLobbyBtn').addEventListener('click', () => {
+      document.getElementById('endModal').classList.add('hidden');
+      document.getElementById('titleScreen').classList.remove('hidden');
+    });
+    document.getElementById('backLobbyBtn').addEventListener('click', () => {
+      state.running = false;
+      document.getElementById('titleScreen').classList.remove('hidden');
+    });
+
+    document.getElementById('btnDraw').addEventListener('click', drawLotteryUnit);
+    document.getElementById('btnReroll').addEventListener('click', rerollSelectedGrade);
+    document.getElementById('btnEnhance').addEventListener('click', enhanceAllUnits);
+    document.getElementById('btnMerge').addEventListener('click', mergeSameGradeUnits);
+    document.getElementById('btnHidden').addEventListener('click', openHiddenModal);
+    document.getElementById('closeHiddenBtn').addEventListener('click', () => {
+      document.getElementById('hiddenModal').classList.add('hidden');
+      state.paused = false;
+    });
+
+    document.getElementById('btnUlt1').addEventListener('click', () => castUltimate(1));
+    document.getElementById('btnUlt2').addEventListener('click', () => castUltimate(2));
+    document.getElementById('btnUlt3').addEventListener('click', () => castUltimate(3));
+
+    document.getElementById('sellUnitBtn').addEventListener('click', () => {
+      const idx = state.units.findIndex(u => u.uid === state.selectedUid);
+      if (idx === -1) return;
+      const u = state.units[idx];
+      const rank = RANKS[u.rankIdx] || RANKS[0];
+      state.minerals += rank.sellMin;
+      state.units.splice(idx, 1);
+      state.selectedUid = null;
+      sfx.summon(0);
+      showToast(`💰 [${rank.name}] ${u.name} 판매 (+💎${rank.sellMin})`);
+      updateHud();
+      updateInspector();
+    });
+
+    document.getElementById('ascensionBtn').addEventListener('click', () => {
+      sfx.unlock();
+      if (state.round < 40) {
+        showToast('고행 단계 상승은 40라운드 이후 활성화됩니다.');
+        return;
+      }
+      const cost = config.subModes.has('Hr') ? 100 : 40;
+      if (state.minerals < cost) {
+        showToast(`고행 상승에는 광물 💎 ${cost}개가 필요합니다.`);
+        return;
+      }
+      if (state.ascension >= 17) {
+        showToast('이미 최대 고행 17(M) 단계입니다.');
+        return;
+      }
+      state.minerals -= cost;
+      state.ascension++;
+      sfx.fanfare();
+      showToast(`🔥 고행 ${state.ascension}단계 상승! 점수/경험치 보상 증가`);
+      updateHud();
+    });
+
+    document.getElementById('speedBtn').addEventListener('click', (e) => {
+      state.speedMult = state.speedMult === 1.0 ? 1.5 : state.speedMult === 1.5 ? 2.0 : 1.0;
+      e.currentTarget.textContent = `${state.speedMult}x`;
+    });
+
+    document.getElementById('soundBtn').addEventListener('click', (e) => {
+      sfx.unlock();
+      sfx.enabled = !sfx.enabled;
+      e.currentTarget.textContent = sfx.enabled ? '🔊' : '🔇';
+    });
+
+    document.getElementById('openCodexBtn').addEventListener('click', () => openCodexModal('sp'));
+    document.getElementById('lobbyCodexBtn').addEventListener('click', () => openCodexModal('diff'));
+    document.getElementById('closeCodexBtn').addEventListener('click', () => {
+      document.getElementById('codexModal').classList.add('hidden');
+      if (state.running) state.paused = false;
+    });
+    document.querySelectorAll('.codex-tab').forEach(btn => {
+      btn.addEventListener('click', () => openCodexModal(btn.dataset.tab));
+    });
+
+    // Fixed 60fps Main Loop
+    const FIXED_STEP = 1 / 60;
+    let acc = 0;
+    let prevTime = performance.now();
+    let hudTick = 0;
+
+    function mainLoop(now) {
+      const frameDt = Math.min(0.1, Math.max(0, (now - prevTime) / 1000));
+      prevTime = now;
+      acc += frameDt;
+
+      while (acc >= FIXED_STEP) {
+        stepPhysics(FIXED_STEP);
+        acc -= FIXED_STEP;
+      }
+
+      if (state.running && now - hudTick > 100) {
+        hudTick = now;
+        updateHud();
+      }
+
+      renderArena();
+      requestAnimationFrame(mainLoop);
+    }
+
+    window.addEventListener('resize', resizeBattleCanvas);
+    window.onload = function () {
+      renderStartLobby();
+      resizeBattleCanvas();
+      requestAnimationFrame(mainLoop);
+    };
+    // PWA: 서비스워커 + 설치 버튼
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+    let deferredInstall = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstall = e;
+      document.getElementById('installBtn').classList.remove('hidden');
+    });
+    document.getElementById('installBtn').addEventListener('click', async () => {
+      if (!deferredInstall) return;
+      deferredInstall.prompt();
+      await deferredInstall.userChoice;
+      deferredInstall = null;
+      document.getElementById('installBtn').classList.add('hidden');
+    });
+    window.addEventListener('appinstalled', () => document.getElementById('installBtn').classList.add('hidden'));
+  </script>
+</body>
+</html>
